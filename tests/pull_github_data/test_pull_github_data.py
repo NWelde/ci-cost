@@ -1,0 +1,494 @@
+import re
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+import pull_github_data as pgd
+
+
+# ---------------------------------------------------------------------------
+# classify_runner_labels
+# ---------------------------------------------------------------------------
+
+class TestClassifyRunnerLabels:
+    def test_plain_os_label_linux(self):
+        assert pgd.classify_runner_labels(["ubuntu-latest"]) == "linux"
+
+    def test_plain_os_label_windows(self):
+        assert pgd.classify_runner_labels(["windows-2022"]) == "windows"
+
+    def test_plain_os_label_macos(self):
+        assert pgd.classify_runner_labels(["macos-14"]) == "macos"
+
+    def test_sized_runner_label_ubuntu(self):
+        assert pgd.classify_runner_labels(["ubuntu-latest-4-cores"]) == "ubuntu-4-core"
+
+    def test_sized_runner_label_windows_singular_core(self):
+        # pattern allows "core" or "cores"
+        assert pgd.classify_runner_labels(["windows-2022-8-core"]) == "windows-8-core"
+
+    def test_sized_runner_label_macos_versioned(self):
+        assert pgd.classify_runner_labels(["macos-13-4-cores"]) == "macos-4-core"
+
+    def test_self_hosted_takes_priority_over_other_labels(self):
+        # "self-hosted" wins even though other recognizable labels are present
+        assert pgd.classify_runner_labels(["self-hosted", "ubuntu-latest", "x64"]) == "self-hosted"
+
+    def test_self_hosted_alone(self):
+        assert pgd.classify_runner_labels(["self-hosted"]) == "self-hosted"
+
+    def test_unrecognized_label_raises(self):
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.classify_runner_labels(["some-mystery-runner"])
+
+    def test_unrecognized_label_error_is_a_value_error(self):
+        # design requires failing loudly, not guessing
+        with pytest.raises(ValueError):
+            pgd.classify_runner_labels(["totally-unknown"])
+
+    def test_unrecognized_label_error_message_includes_labels(self):
+        labels = ["mystery-label"]
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError) as excinfo:
+            pgd.classify_runner_labels(labels)
+        assert excinfo.value.labels == labels
+        assert "mystery-label" in str(excinfo.value)
+
+    def test_empty_labels_raises(self):
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.classify_runner_labels([])
+
+    def test_first_matching_label_wins_when_multiple_present(self):
+        # first label in the list that's recognized should be used
+        assert pgd.classify_runner_labels(["ubuntu-latest", "windows-latest"]) == "linux"
+
+
+# ---------------------------------------------------------------------------
+# _parse_timestamp
+# ---------------------------------------------------------------------------
+
+class TestParseTimestamp:
+    def test_z_suffixed_timestamp_parses(self):
+        dt = pgd.parse_github_timestamp("2024-01-01T00:00:00Z")
+        assert dt.year == 2024
+        assert dt.month == 1
+        assert dt.day == 1
+        assert dt.tzinfo is not None
+        assert dt.utcoffset() == timedelta(0)
+
+    def test_z_suffixed_timestamp_with_time(self):
+        dt = pgd.parse_github_timestamp("2024-06-15T13:45:30Z")
+        assert dt.hour == 13
+        assert dt.minute == 45
+        assert dt.second == 30
+
+
+# ---------------------------------------------------------------------------
+# job_duration_minutes
+# ---------------------------------------------------------------------------
+
+class TestJobDurationMinutes:
+    def test_returns_none_when_not_completed(self):
+        job = {
+            "status": "in_progress",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:05:00Z",
+        }
+        assert pgd.compute_job_duration_minutes(job) is None
+
+    def test_returns_none_when_started_at_missing(self):
+        job = {
+            "status": "completed",
+            "started_at": None,
+            "completed_at": "2024-01-01T00:05:00Z",
+        }
+        assert pgd.compute_job_duration_minutes(job) is None
+
+    def test_returns_none_when_completed_at_missing(self):
+        job = {
+            "status": "completed",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": None,
+        }
+        assert pgd.compute_job_duration_minutes(job) is None
+
+    def test_returns_none_when_both_timestamps_absent(self):
+        job = {"status": "completed"}
+        assert pgd.compute_job_duration_minutes(job) is None
+
+    def test_correct_duration_five_and_half_minutes(self):
+        job = {
+            "status": "completed",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:05:30Z",
+        }
+        assert pgd.compute_job_duration_minutes(job) == pytest.approx(5.5)
+
+    def test_correct_duration_over_an_hour(self):
+        job = {
+            "status": "completed",
+            "started_at": "2024-01-01T10:00:00Z",
+            "completed_at": "2024-01-01T11:30:00Z",
+        }
+        assert pgd.compute_job_duration_minutes(job) == pytest.approx(90.0)
+
+    def test_duration_is_positive(self):
+        job = {
+            "status": "completed",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:00:45Z",
+        }
+        duration = pgd.compute_job_duration_minutes(job)
+        assert duration > 0
+        assert duration == pytest.approx(0.75)
+
+
+# ---------------------------------------------------------------------------
+# sample_usage
+# ---------------------------------------------------------------------------
+
+class TestSampleUsage:
+    def _iso(self, dt):
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def test_sums_minutes_per_class_and_extrapolates_monthly(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        run1_created = now - timedelta(days=10)
+        run2_created = now - timedelta(days=5)
+
+        runs = [
+            {"id": 1, "created_at": self._iso(run1_created)},
+            {"id": 2, "created_at": self._iso(run2_created)},
+        ]
+
+        jobs_by_run = {
+            1: [
+                {
+                    "status": "completed",
+                    "started_at": "2024-01-01T00:00:00Z",
+                    "completed_at": "2024-01-01T01:00:00Z",  # 60 min
+                    "labels": ["ubuntu-latest"],
+                },
+                {
+                    "status": "completed",
+                    "started_at": "2024-01-01T00:00:00Z",
+                    "completed_at": "2024-01-01T00:40:00Z",  # 40 min
+                    "labels": ["ubuntu-latest"],
+                },
+                {
+                    # not completed -> should be skipped without crashing
+                    "status": "in_progress",
+                    "started_at": "2024-01-01T00:00:00Z",
+                    "completed_at": None,
+                    "labels": ["ubuntu-latest"],
+                },
+            ],
+            2: [
+                {
+                    "status": "completed",
+                    "started_at": "2024-01-01T00:00:00Z",
+                    "completed_at": "2024-01-01T00:50:00Z",  # 50 min
+                    "labels": ["windows-2022"],
+                },
+            ],
+        }
+
+        def fake_list_workflow_runs(owner, repo, since=None, max_runs=200):
+            assert owner == "acme"
+            assert repo == "widgets"
+            return runs
+
+        def fake_list_jobs_for_run(owner, repo, run_id):
+            return jobs_by_run[run_id]
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", fake_list_workflow_runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", fake_list_jobs_for_run)
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
+
+        assert profile.sampled_run_count == 2
+        assert profile.sampled_job_count == 3  # skipped in-progress job not counted
+
+        assert profile.per_class_minutes_sampled["linux"] == pytest.approx(100.0)
+        assert profile.per_class_minutes_sampled["windows"] == pytest.approx(50.0)
+
+        # earliest run was 10 days ago -> sampled_days ~ 10 (allow small test-runtime drift)
+        assert profile.sampled_days == pytest.approx(10.0, abs=0.02)
+
+        expected_linux_monthly = 100.0 / profile.sampled_days * 30.0
+        expected_windows_monthly = 50.0 / profile.sampled_days * 30.0
+        assert profile.per_class_minutes_monthly["linux"] == pytest.approx(expected_linux_monthly)
+        assert profile.per_class_minutes_monthly["windows"] == pytest.approx(expected_windows_monthly)
+
+    def test_skips_jobs_with_no_completed_duration_without_crashing(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=1))}]
+        jobs = [
+            {"status": "queued", "started_at": None, "completed_at": None, "labels": ["ubuntu-latest"]},
+            {"status": "in_progress", "started_at": "2024-01-01T00:00:00Z", "completed_at": None, "labels": ["ubuntu-latest"]},
+        ]
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+        assert profile.sampled_job_count == 0
+        assert profile.per_class_minutes_sampled == {}
+        assert profile.per_class_minutes_monthly == {}
+
+    def test_sampled_days_floors_at_one(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        # run created just a few seconds ago -> sampled_days would be << 1 without flooring
+        runs = [{"id": 1, "created_at": self._iso(now)}]
+        jobs = [
+            {
+                "status": "completed",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "labels": ["ubuntu-latest"],
+            }
+        ]
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+        assert profile.sampled_days == pytest.approx(1.0, abs=0.01)
+        assert profile.low_confidence is True
+
+    def test_low_confidence_false_with_full_window_of_history(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=10))}]
+        jobs = [
+            {
+                "status": "completed",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "labels": ["ubuntu-latest"],
+            }
+        ]
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+        assert profile.low_confidence is False
+
+    def test_no_runs_uses_window_days_as_sampled_days(self, monkeypatch):
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: [])
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: [])
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=14)
+
+        assert profile.sampled_run_count == 0
+        assert profile.sampled_job_count == 0
+        assert profile.sampled_days == 14.0
+        assert profile.per_class_minutes_sampled == {}
+
+
+# ---------------------------------------------------------------------------
+# _get_auth_token
+# ---------------------------------------------------------------------------
+
+class TestGetAuthToken:
+    def test_raises_when_no_token_set(self, monkeypatch):
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        with pytest.raises(pgd.GitHubApiError):
+            pgd.read_github_token_from_env()
+
+    def test_uses_github_token_when_set(self, monkeypatch):
+        monkeypatch.setenv("GITHUB_TOKEN", "fake-token-for-tests")
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        assert pgd.read_github_token_from_env() == "fake-token-for-tests"
+
+    def test_falls_back_to_gh_token_when_github_token_absent(self, monkeypatch):
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.setenv("GH_TOKEN", "fake-gh-token-for-tests")
+        assert pgd.read_github_token_from_env() == "fake-gh-token-for-tests"
+
+    def test_github_token_takes_priority_over_gh_token(self, monkeypatch):
+        monkeypatch.setenv("GITHUB_TOKEN", "fake-github-token-for-tests")
+        monkeypatch.setenv("GH_TOKEN", "fake-gh-token-for-tests")
+        assert pgd.read_github_token_from_env() == "fake-github-token-for-tests"
+
+    def test_request_builds_bearer_header_from_fake_token(self, monkeypatch):
+        # Verify the Authorization header is built correctly using an
+        # obviously-fake token value; never assert against a real one.
+        monkeypatch.setenv("GITHUB_TOKEN", "fake-token-for-tests")
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return b'{"ok": true}'
+
+        def fake_urlopen(req):
+            captured["auth_header"] = req.get_header("Authorization")
+            return FakeResponse()
+
+        monkeypatch.setattr(pgd.urllib.request, "urlopen", fake_urlopen)
+
+        pgd.call_github_api("/some/path")
+
+        assert captured["auth_header"] == "Bearer fake-token-for-tests"
+
+    def test_request_urlencodes_query_params(self, monkeypatch):
+        monkeypatch.setenv("GITHUB_TOKEN", "fake-token-for-tests")
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return b'{"ok": true}'
+
+        def fake_urlopen(req):
+            captured["url"] = req.full_url
+            return FakeResponse()
+
+        monkeypatch.setattr(pgd.urllib.request, "urlopen", fake_urlopen)
+
+        pgd.call_github_api("/some/path", params={"created": ">=2024-01-01T00:00:00Z", "page": 1})
+
+        assert captured["url"] == (
+            "https://api.github.com/some/path"
+            "?created=%3E%3D2024-01-01T00%3A00%3A00Z&page=1"
+        )
+
+
+# ---------------------------------------------------------------------------
+# UsageProfile.to_dict
+# ---------------------------------------------------------------------------
+
+class TestUsageProfileToDict:
+    def test_shape_and_rounding(self):
+        profile = pgd.UsageProfile(
+            owner="acme",
+            repo="widgets",
+            window_days=30,
+            sampled_days=9.87,
+            sampled_run_count=5,
+            sampled_job_count=12,
+            per_class_minutes_sampled={"linux": 123.456, "windows": 10.001},
+            per_class_minutes_monthly={"linux": 987.654, "windows": 33.336},
+        )
+        d = profile.to_dict()
+
+        assert d == {
+            "owner": "acme",
+            "repo": "widgets",
+            "window_days": 30,
+            "sampled_days": 9.87,
+            "sampled_run_count": 5,
+            "sampled_job_count": 12,
+            "low_confidence": False,
+            "per_class_minutes_sampled": {"linux": 123.46, "windows": 10.0},
+            "per_class_minutes_monthly": {"linux": 987.65, "windows": 33.34},
+        }
+
+    def test_empty_dicts_default(self):
+        profile = pgd.UsageProfile(
+            owner="acme",
+            repo="widgets",
+            window_days=30,
+            sampled_days=1.0,
+            sampled_run_count=0,
+            sampled_job_count=0,
+        )
+        d = profile.to_dict()
+        assert d["per_class_minutes_sampled"] == {}
+        assert d["per_class_minutes_monthly"] == {}
+
+
+# ---------------------------------------------------------------------------
+# _paginate
+# ---------------------------------------------------------------------------
+
+class TestPaginate:
+    def test_stops_when_page_shorter_than_per_page(self, monkeypatch):
+        page1_items = [{"id": i} for i in range(pgd.PER_PAGE)]  # full page: 100 items
+        page2_items = [{"id": i} for i in range(pgd.PER_PAGE, pgd.PER_PAGE + 7)]  # 7 items
+
+        calls = []
+
+        def fake_request(path, params=None):
+            calls.append(dict(params))
+            page = params["page"]
+            if page == 1:
+                return {"things": page1_items}
+            elif page == 2:
+                return {"things": page2_items}
+            raise AssertionError("should not request a third page")
+
+        monkeypatch.setattr(pgd, "call_github_api", fake_request)
+
+        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key="things")
+
+        assert result == page1_items + page2_items
+        assert len(calls) == 2
+        assert calls[0]["page"] == 1
+        assert calls[1]["page"] == 2
+
+    def test_stops_immediately_when_first_page_is_short(self, monkeypatch):
+        items = [{"id": 1}, {"id": 2}]
+
+        def fake_request(path, params=None):
+            return {"things": items}
+
+        monkeypatch.setattr(pgd, "call_github_api", fake_request)
+
+        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key="things")
+        assert result == items
+
+    def test_max_items_cutoff(self, monkeypatch):
+        page1_items = [{"id": i} for i in range(pgd.PER_PAGE)]  # full page
+        page2_items = [{"id": i} for i in range(pgd.PER_PAGE, pgd.PER_PAGE + 50)]
+
+        def fake_request(path, params=None):
+            page = params["page"]
+            if page == 1:
+                return {"things": page1_items}
+            elif page == 2:
+                return {"things": page2_items}
+            raise AssertionError("should not request a third page")
+
+        monkeypatch.setattr(pgd, "call_github_api", fake_request)
+
+        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key="things", max_items=120)
+
+        assert len(result) == 120
+        assert result == (page1_items + page2_items)[:120]
+
+    def test_max_items_cutoff_within_first_page(self, monkeypatch):
+        page1_items = [{"id": i} for i in range(pgd.PER_PAGE)]
+
+        def fake_request(path, params=None):
+            return {"things": page1_items}
+
+        monkeypatch.setattr(pgd, "call_github_api", fake_request)
+
+        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key="things", max_items=5)
+        assert result == page1_items[:5]
+
+    def test_no_list_key_uses_raw_data(self, monkeypatch):
+        items = [{"id": 1}, {"id": 2}]
+
+        def fake_request(path, params=None):
+            return items
+
+        monkeypatch.setattr(pgd, "call_github_api", fake_request)
+
+        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key=None)
+        assert result == items
