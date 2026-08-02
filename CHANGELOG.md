@@ -70,3 +70,44 @@ here, newest first.
   tokens only, never a real ambient one), and pagination — written and
   reviewed via two independent sub-agent passes (test-writing, then
   code review against the tests).
+
+## 2026-08-02 (pricing data)
+
+- Decided the pricing-catalog refresh model: full batch scraping every
+  run (no vendor ever skipped based on a diff) combined with diff-based
+  review (only manually verify fields that changed vs. the current
+  catalog), plus a periodic full-reverify cadence as a backstop against a
+  scraper being silently, consistently wrong on one field. No PRs — the
+  original `pricing_feature.md` design called for opening a PR per
+  refresh, which conflicts with this project's "never merge branches"
+  rule; resolved by dropping PRs entirely rather than adding an exception
+  to that rule.
+- Added `scripts/scrape_pricing_data.py` and `scripts/pricing_vendors.json`:
+  a maintainer-only tool that scrapes vendor pricing pages via the
+  Firecrawl API (`POST /v2/scrape`) into a staging markdown file
+  (`references/pricing-data.md`) for manual verification — it does not
+  extract exact rate numbers itself, only produces reading material plus
+  a per-vendor "Verified rate table" TODO section. `FIRECRAWL_API_KEY`
+  added to `.env` (gitignored). Chose Firecrawl over a from-scratch
+  stdlib scraper specifically to handle vendor pages that need JS
+  rendering (CircleCI/Buildkite-style calculators); GitHub Actions'
+  pricing docs alone wouldn't have needed it.
+- `references/pricing-data.md` added to `.gitignore` — it's a
+  regenerated staging artifact (like `feature-list.json`/`design.md`),
+  not something that should be tracked in git history.
+- Added `tests/scrape_pricing_data/` (80 tests, including one live test
+  against the real Firecrawl API/real GitHub Actions billing page) via
+  the same two-sub-agent test-then-review workflow used for
+  `pull_github_data.py`, this time with an Opus review pass. Review found
+  and a follow-up fix pass resolved: uncaught exceptions on malformed
+  Firecrawl responses that crashed the whole batch over one bad vendor,
+  silent truncation that could cut off the actual pricing table with no
+  indication anything was lost, a missing `references/` directory
+  crashing the write after API calls were already spent, unvalidated
+  vendor-list JSON, and a non-zero exit code on partial vendor failure.
+  Confirmed clean: API key handling has no leak path into the output
+  file, stdout, or any exception message.
+- Ran the scraper live against the real GitHub Actions billing page:
+  confirmed it currently pulls the real per-minute rate table
+  (Linux/Windows/macOS by core count) and storage rates cleanly, no
+  truncation needed for this page.
