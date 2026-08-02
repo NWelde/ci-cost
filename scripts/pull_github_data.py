@@ -1,0 +1,239 @@
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+API_ROOT = "https://api.github.com"
+PER_PAGE = 100
+
+RUNNER_LABEL_CLASSES = {
+    "ubuntu-latest": "linux",
+    "ubuntu-24.04": "linux",
+    "ubuntu-22.04": "linux",
+    "ubuntu-20.04": "linux",
+    "windows-latest": "windows",
+    "windows-2022": "windows",
+    "windows-2019": "windows",
+    "macos-latest": "macos",
+    "macos-15": "macos",
+    "macos-14": "macos",
+    "macos-13": "macos",
+    "macos-12": "macos",
+}
+SIZED_RUNNER_PATTERN = re.compile(
+    r"^(ubuntu|windows|macos)-(?:latest|\d+(?:\.\d+)?)-(\d+)-core[s]?$"
+)
+
+MIN_RELIABLE_SAMPLE_DAYS = 1.0
+
+
+class UnrecognizedRunnerLabelError(ValueError):
+    def __init__(self, labels):
+        super().__init__(
+            f"No runner class recognized in labels {labels!r}. "
+            "Add this label to RUNNER_LABEL_CLASSES / SIZED_RUNNER_PATTERN "
+            "before sampling this repo."
+        )
+        self.labels = labels
+
+
+class GitHubApiError(RuntimeError):
+    pass
+
+
+@dataclass
+class UsageProfile:
+    owner: str
+    repo: str
+    window_days: int
+    sampled_days: float
+    sampled_run_count: int
+    sampled_job_count: int
+    low_confidence: bool = False
+    per_class_minutes_sampled: dict = field(default_factory=dict)
+    per_class_minutes_monthly: dict = field(default_factory=dict)
+
+    def to_dict(self):
+        return {
+            "owner": self.owner,
+            "repo": self.repo,
+            "window_days": self.window_days,
+            "sampled_days": round(self.sampled_days, 2),
+            "sampled_run_count": self.sampled_run_count,
+            "sampled_job_count": self.sampled_job_count,
+            "low_confidence": self.low_confidence,
+            "per_class_minutes_sampled": {
+                k: round(v, 2) for k, v in self.per_class_minutes_sampled.items()
+            },
+            "per_class_minutes_monthly": {
+                k: round(v, 2) for k, v in self.per_class_minutes_monthly.items()
+            },
+        }
+
+
+def read_github_token_from_env():
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if not token:
+        raise GitHubApiError(
+            "No GitHub token found in the GITHUB_TOKEN or GH_TOKEN "
+            "environment variable."
+        )
+    return token
+
+
+def call_github_api(path, params=None):
+    # Token is read here only to build the request header for this one call —
+    # it is never stored on module state, logged, or included below in any
+    # exception message.
+    token = read_github_token_from_env()
+    url = f"{API_ROOT}{path}"
+    if params:
+        url = f"{url}?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url)
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("X-GitHub-Api-Version", "2022-11-28")
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise GitHubApiError(f"GitHub API request to {path} failed: {e.code} {e.reason}") from e
+    except urllib.error.URLError as e:
+        raise GitHubApiError(f"GitHub API request to {path} failed: {e.reason}") from e
+
+
+def fetch_all_pages_from_github_api(path, list_key, params=None, max_items=None):
+    items = []
+    page = 1
+    params = dict(params or {})
+    while True:
+        params["per_page"] = PER_PAGE
+        params["page"] = page
+        data = call_github_api(path, params)
+        batch = data[list_key] if list_key else data
+        items.extend(batch)
+        if max_items is not None and len(items) >= max_items:
+            return items[:max_items]
+        if len(batch) < PER_PAGE:
+            return items
+        page += 1
+
+
+def list_workflow_runs(owner, repo, since=None, max_runs=200):
+    params = {}
+    if since is not None:
+        params["created"] = f">={since.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+    return fetch_all_pages_from_github_api(
+        f"/repos/{owner}/{repo}/actions/runs",
+        list_key="workflow_runs",
+        params=params,
+        max_items=max_runs,
+    )
+
+
+def list_jobs_for_run(owner, repo, run_id):
+    return fetch_all_pages_from_github_api(
+        f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs",
+        list_key="jobs",
+    )
+
+
+def classify_runner_labels(labels):
+    if "self-hosted" in labels:
+        return "self-hosted"
+    for label in labels:
+        if label in RUNNER_LABEL_CLASSES:
+            return RUNNER_LABEL_CLASSES[label]
+        match = SIZED_RUNNER_PATTERN.match(label)
+        if match:
+            os_name, cores = match.groups()
+            return f"{os_name}-{cores}-core"
+    raise UnrecognizedRunnerLabelError(labels)
+
+
+def parse_github_timestamp(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def compute_job_duration_minutes(job):
+    if job.get("status") != "completed" or not job.get("started_at") or not job.get("completed_at"):
+        return None
+    started = parse_github_timestamp(job["started_at"])
+    completed = parse_github_timestamp(job["completed_at"])
+    return (completed - started).total_seconds() / 60.0
+
+
+def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=200):
+    since = datetime.now(timezone.utc) - timedelta(days=window_days)
+    runs = list_workflow_runs(owner, repo, since=since, max_runs=max_runs)
+
+    per_class_minutes = defaultdict(float)
+    job_count = 0
+    earliest_run_at = None
+
+    for run in runs:
+        created_at = parse_github_timestamp(run["created_at"])
+        if earliest_run_at is None or created_at < earliest_run_at:
+            earliest_run_at = created_at
+
+        for job in list_jobs_for_run(owner, repo, run["id"]):
+            duration = compute_job_duration_minutes(job)
+            if duration is None:
+                continue
+            runner_class = classify_runner_labels(job.get("labels") or [])
+            per_class_minutes[runner_class] += duration
+            job_count += 1
+
+    now = datetime.now(timezone.utc)
+    if earliest_run_at is not None:
+        raw_sampled_days = (now - earliest_run_at).total_seconds() / 86400.0
+    else:
+        raw_sampled_days = float(window_days)
+    sampled_days = min(window_days, max(raw_sampled_days, MIN_RELIABLE_SAMPLE_DAYS))
+    low_confidence = raw_sampled_days < MIN_RELIABLE_SAMPLE_DAYS
+
+    per_class_minutes_monthly = {
+        k: v / sampled_days * 30.0 for k, v in per_class_minutes.items()
+    }
+
+    return UsageProfile(
+        owner=owner,
+        repo=repo,
+        window_days=window_days,
+        sampled_days=sampled_days,
+        sampled_run_count=len(runs),
+        sampled_job_count=job_count,
+        low_confidence=low_confidence,
+        per_class_minutes_sampled=dict(per_class_minutes),
+        per_class_minutes_monthly=per_class_minutes_monthly,
+    )
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Sample CI usage data via the GitHub API.")
+    parser.add_argument("repo", help="owner/repo, e.g. octocat/hello-world")
+    parser.add_argument("--window-days", type=int, default=30)
+    parser.add_argument("--max-runs", type=int, default=200)
+    args = parser.parse_args(argv)
+
+    owner, repo = args.repo.split("/", 1)
+    try:
+        profile = sample_ci_usage_from_github(
+            owner, repo, window_days=args.window_days, max_runs=args.max_runs
+        )
+    except (GitHubApiError, UnrecognizedRunnerLabelError) as e:
+        print(f"ci-cost: {e}", file=sys.stderr)
+        sys.exit(1)
+    json.dump(profile.to_dict(), sys.stdout, indent=2)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()
