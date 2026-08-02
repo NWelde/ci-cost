@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+
+feature-list.json
+design.md
+CLAUDE.md
