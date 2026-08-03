@@ -2,7 +2,7 @@
 
 The draft is written by the add-vendor skill; this script is the deterministic
 half. It re-validates the draft, merges `proposed_entry` into
-`references/pricing-catalog.json`, re-validates the resulting catalog, then
+`skills/ci-cost/references/pricing-catalog.json`, re-validates the resulting catalog, then
 puts it on a branch and opens a pull request.
 
 The review gate is the PR, not this script. Everything the maintainer needs
@@ -22,10 +22,25 @@ import os
 import subprocess
 import sys
 
+import os
+import sys
+
+# The skill's modules are the source of truth for catalog schema and pricing
+# maths; maintainer tooling reuses them rather than keeping a second copy that
+# could drift.
+_SKILL_SCRIPTS = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
+    "skills", "ci-cost", "scripts",
+)
+if _SKILL_SCRIPTS not in sys.path:
+    sys.path.insert(0, _SKILL_SCRIPTS)
+
 import load_pricing_catalog as lpc
 import validate_vendor_draft as vvd
 
-DEFAULT_CATALOG_PATH = "references/pricing-catalog.json"
+DEFAULT_CATALOG_PATH = os.path.join(
+    os.path.dirname(_SKILL_SCRIPTS), "references", "pricing-catalog.json"
+)
 CONFIDENCE_ORDER = {"low": 0, "medium": 1, "high": 2}
 
 
@@ -70,7 +85,7 @@ def summarize_draft_for_pr(draft):
     evidence = draft["evidence"]
 
     lines = [
-        f"Adds `{vendor}` to `references/pricing-catalog.json`.",
+        f"Adds `{vendor}` to `skills/ci-cost/references/pricing-catalog.json`.",
         "",
         "**This is a proposal, not a verified fact.** Every rate below was read off a "
         "scraped pricing page by an LLM. Check them against the live page before merging — "
@@ -139,7 +154,7 @@ def summarize_draft_for_pr(draft):
     ]
     if unsure:
         lines.append(f"- [ ] Re-checked the non-high-confidence classes: {', '.join(f'`{c}`' for c in unsure)}")
-    lines += ["", f"Draft: `references/vendor-drafts/{vendor}.json`"]
+    lines += ["", f"Draft: `maintainers/ci-cost/references/vendor-drafts/{vendor}.json`"]
     return "\n".join(lines)
 
 
