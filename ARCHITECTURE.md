@@ -40,7 +40,7 @@ the second reads one and explains it.
                           │                            │
                   ci-cost-report.md            comparison.json     facts
                                                        │           ─────
-                                            .claude/skills/ci-cost
+                                            skills/ci-cost/SKILL.md
                                                        │
                                                ci-cost-report.md   prose
 ```
@@ -49,12 +49,35 @@ Both report paths exist deliberately: the scripts must stay runnable and
 verifiable without an LLM present, so `compute_current_vendor_cost.py` is not
 dead weight — it's the proof that the math works standalone.
 
+## Layout
+
+```
+skills/ci-cost/          the installable skill — what `npx skills add` copies
+  SKILL.md
+  scripts/               stdlib-only; runnable and tested without an LLM
+  references/            the versioned pricing catalog, bundled
+
+maintainers/ci-cost/     catalog authoring; never copied into an install
+  SKILL.md               the add-vendor skill
+  scripts/               scraping, draft validation, catalog PRs
+  references/            vendor drafts, scrape staging
+
+tests/                   one folder per feature, at the repo root
+```
+
+Paths inside the skill resolve from `__file__` via `skill_paths.py`, never from
+the working directory — once installed, cwd is the *user's* repository, so a
+relative path points into their project rather than at the bundled catalog.
+
+Maintainer scripts put the skill's `scripts/` on `sys.path` rather than keeping
+a second copy of the catalog schema, which would drift.
+
 ## Scripts
 
 | Script | Responsibility |
 |---|---|
 | `pull_github_data.py` | Samples workflow runs and jobs over the GitHub REST API, classifies each job's runner labels, extrapolates sampled minutes per class to a monthly figure. Flags `low_confidence` when the observed history is too short to trust. |
-| `load_pricing_catalog.py` | Loads and validates `references/pricing-catalog.json`. Archetype-dependent required fields, finite non-negative rates, duplicate-JSON-key rejection, and the equivalence-map agreement rules. |
+| `load_pricing_catalog.py` | Loads and validates `skills/ci-cost/references/pricing-catalog.json`. Archetype-dependent required fields, finite non-negative rates, duplicate-JSON-key rejection, and the equivalence-map agreement rules. |
 | `replay_cross_vendor_cost.py` | One pure function per pricing archetype over `(usage_profile, vendor_entry)`. Partitions usage into priced / verified-unavailable / unmapped. No network, no LLM. |
 | `build_comparison.py` | Prices a usage profile against every catalog vendor, emits JSON facts. Takes no position on ranking. |
 | `compute_current_vendor_cost.py` | Single-vendor cost plus a rendered markdown report. The standalone, LLM-free path. |
@@ -77,7 +100,7 @@ fail-loudly path is the mechanism that tells the maintainer which entry to add.
 
 ## The catalog
 
-`references/pricing-catalog.json` is a frozen snapshot, never fetched live.
+`skills/ci-cost/references/pricing-catalog.json` is a frozen snapshot, never fetched live.
 Determinism is a claim about the math, not the rates — which is why every
 report must print `catalog_version`, the snapshot date, and a verify-before-
 acting disclaimer.
