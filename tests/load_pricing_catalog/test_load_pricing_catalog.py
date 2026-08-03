@@ -144,9 +144,8 @@ def test_validate_vendor_entry_not_a_dict():
     "omit_fields",
     [
         ("pricing_model",),
-        ("rates",),
         ("plan_tier", "source_url"),
-        ("pricing_model", "plan_tier", "source_url", "snapshot_date", "rates"),
+        ("pricing_model", "plan_tier", "source_url", "snapshot_date"),
     ],
 )
 def test_validate_vendor_entry_missing_required_fields(omit_fields):
@@ -160,6 +159,21 @@ def test_validate_vendor_entry_missing_required_fields(omit_fields):
     assert "missing required field" in message
     for field in omit_fields:
         assert field in message
+
+
+# 'rates' is no longer a field every vendor must have — which field holds the
+# rates depends on the archetype — so a missing rate table is reported by the
+# archetype-specific check rather than the generic required-fields one.
+def test_validate_vendor_entry_missing_rates_names_the_archetype():
+    vendor = build_vendor(omit_fields=("rates",))
+
+    with pytest.raises(lpc.PricingCatalogError) as excinfo:
+        lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    message = str(excinfo.value)
+    assert "acme" in message
+    assert "per_minute_by_runner_class" in message
+    assert "rates" in message
 
 
 def test_validate_vendor_entry_unknown_pricing_model():
@@ -350,3 +364,147 @@ class TestBugFixRegressions:
         vendor = build_vendor()
         vendor["notes"] = {"linux-x64-default": "an assumption, not a fact"}
         lpc.validate_vendor_entry("acme", vendor, "test.json")  # should not raise
+
+
+# ---------------------------------------------------------------------------
+# Schema v2: archetype-dependent rate fields, and the equivalence map that
+# distinguishes "this vendor has no equivalent" from "nobody mapped this yet".
+# ---------------------------------------------------------------------------
+
+def build_credit_vendor(
+    credits_per_minute=None,
+    usd_per_credit=0.0006,
+    runner_class_equivalents=None,
+    omit_fields=(),
+):
+    vendor = {
+        "pricing_model": "credit_based",
+        "plan_tier": "Performance",
+        "source_url": "https://example.com/pricing",
+        "snapshot_date": "2026-08-03",
+        "credits_per_minute": {"linux-x64-default": 10} if credits_per_minute is None else credits_per_minute,
+        "usd_per_credit": usd_per_credit,
+    }
+    if runner_class_equivalents is not None:
+        vendor["runner_class_equivalents"] = runner_class_equivalents
+    for field in omit_fields:
+        vendor.pop(field, None)
+    return vendor
+
+
+class TestArchetypeDependentRateFields:
+    def test_credit_based_vendor_is_valid(self):
+        lpc.validate_vendor_entry("circleci", build_credit_vendor(), "test.json")
+
+    def test_credit_based_vendor_missing_credits_per_minute_raises(self):
+        vendor = build_credit_vendor(omit_fields=("credits_per_minute",))
+        with pytest.raises(lpc.PricingCatalogError, match="credits_per_minute"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    # A credit-based vendor carrying a 'rates' table instead of
+    # 'credits_per_minute' is exactly the mistake this split exists to catch.
+    def test_credit_based_vendor_with_only_a_rates_table_raises(self):
+        vendor = build_credit_vendor(omit_fields=("credits_per_minute",))
+        vendor["rates"] = {"linux-x64-default": 0.006}
+        with pytest.raises(lpc.PricingCatalogError, match="credits_per_minute"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    @pytest.mark.parametrize("bad_value", [0, -1, math.nan, math.inf, "cheap", None, True])
+    def test_credit_based_vendor_bad_usd_per_credit_raises(self, bad_value):
+        vendor = build_credit_vendor(usd_per_credit=bad_value)
+        with pytest.raises(lpc.PricingCatalogError, match="usd_per_credit"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    def test_credit_based_vendor_missing_usd_per_credit_raises(self):
+        vendor = build_credit_vendor(omit_fields=("usd_per_credit",))
+        with pytest.raises(lpc.PricingCatalogError, match="usd_per_credit"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    def test_credit_counts_are_validated_like_rates(self):
+        vendor = build_credit_vendor(credits_per_minute={"linux-x64-default": -3})
+        with pytest.raises(lpc.PricingCatalogError, match="credits_per_minute"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    def test_empty_credit_table_raises(self):
+        vendor = build_credit_vendor(credits_per_minute={})
+        with pytest.raises(lpc.PricingCatalogError, match="credits_per_minute"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    # Credits are not dollars. Handing a credit table to a caller expecting
+    # dollars-per-minute would overstate cost by orders of magnitude, so the
+    # dollars-only accessor must refuse rather than guess.
+    def test_get_vendor_rate_table_refuses_a_credit_based_vendor(self):
+        catalog = build_catalog(vendors={"circleci": build_credit_vendor()})
+        with pytest.raises(lpc.PricingCatalogError, match="dollars per"):
+            lpc.get_vendor_rate_table(catalog, "circleci")
+
+
+class TestRunnerClassEquivalents:
+    def test_mapped_and_null_entries_are_both_valid(self):
+        vendor = build_credit_vendor(
+            credits_per_minute={"linux-x64-default": 10},
+            runner_class_equivalents={"linux-x64-default": "docker/medium", "macos": None},
+        )
+        lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    def test_priced_class_absent_from_the_map_raises(self):
+        vendor = build_credit_vendor(
+            credits_per_minute={"linux-x64-default": 10, "macos": 50},
+            runner_class_equivalents={"linux-x64-default": "docker/medium"},
+        )
+        with pytest.raises(lpc.PricingCatalogError, match="macos"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    def test_mapped_class_with_no_price_raises(self):
+        vendor = build_credit_vendor(
+            credits_per_minute={"linux-x64-default": 10},
+            runner_class_equivalents={"linux-x64-default": "docker/medium", "macos": "macos.medium"},
+        )
+        with pytest.raises(lpc.PricingCatalogError, match="macos"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    @pytest.mark.parametrize("bad_value", ["", "   ", 42, [], {}, True])
+    def test_native_class_must_be_a_non_empty_string_or_null(self, bad_value):
+        vendor = build_credit_vendor(
+            runner_class_equivalents={"linux-x64-default": "docker/medium", "macos": bad_value},
+        )
+        with pytest.raises(lpc.PricingCatalogError, match="runner_class_equivalents"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    def test_equivalents_not_a_dict_raises(self):
+        vendor = build_credit_vendor(runner_class_equivalents=["docker/medium"])
+        with pytest.raises(lpc.PricingCatalogError, match="runner_class_equivalents"):
+            lpc.validate_vendor_entry("circleci", vendor, "test.json")
+
+    # github-actions is the baseline vocabulary, so it has nothing to map onto
+    # and omits the field entirely.
+    def test_equivalents_are_optional(self):
+        lpc.validate_vendor_entry("github-actions", build_vendor(), "test.json")
+
+    def test_get_unavailable_runner_classes_returns_only_explicit_nulls(self):
+        vendor = build_credit_vendor(
+            credits_per_minute={"linux-x64-default": 10},
+            runner_class_equivalents={"linux-x64-default": "docker/medium", "macos": None},
+        )
+        catalog = build_catalog(vendors={"circleci": vendor})
+
+        assert lpc.get_unavailable_runner_classes(catalog, "circleci") == {"macos"}
+
+    # The distinction the whole design rests on: a class nobody mapped must
+    # not be reported as one the vendor cannot run. Treating the two alike
+    # would silently drop those minutes and make the vendor look cheaper.
+    def test_unmapped_class_is_not_reported_as_unavailable(self):
+        vendor = build_credit_vendor(
+            credits_per_minute={"linux-x64-default": 10},
+            runner_class_equivalents={"linux-x64-default": "docker/medium"},
+        )
+        catalog = build_catalog(vendors={"circleci": vendor})
+
+        unavailable = lpc.get_unavailable_runner_classes(catalog, "circleci")
+        assert "windows-x64" not in unavailable
+        assert unavailable == set()
+
+    def test_vendor_without_equivalents_has_no_unavailable_classes(self):
+        catalog = build_catalog(vendors={"github-actions": build_vendor()})
+
+        assert lpc.get_unavailable_runner_classes(catalog, "github-actions") == set()
