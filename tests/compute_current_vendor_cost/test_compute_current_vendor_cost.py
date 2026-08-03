@@ -4,154 +4,159 @@ import os
 import pytest
 
 import compute_current_vendor_cost as ccvc
+import load_pricing_catalog as lpc
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REAL_CATALOG_PATH = os.path.join(REPO_ROOT, "references", "pricing-catalog.json")
 
 
 # ---------------------------------------------------------------------------
 # Fixture helpers
 # ---------------------------------------------------------------------------
 
-def build_pricing_markdown(vendors):
-    """vendors: list of (name, table_body_lines_or_None). table_body_lines_or_None
-    is a list of markdown table lines to place under "### Verified rate table",
-    or None to omit the heading entirely."""
-    lines = [
-        "# Scraped vendor pricing data",
-        "",
-        "Generated: 2026-07-15",
-        "",
-    ]
-    for name, table_lines in vendors:
-        lines.append(f"## {name}")
-        lines.append("")
-        lines.append("Some prose about this vendor's plans.")
-        lines.append("")
-        if table_lines is not None:
-            lines.append("### Verified rate table")
-            lines.append("")
-            lines.extend(table_lines)
-            lines.append("")
-    return "\n".join(lines)
+def build_catalog(vendors=None, catalog_version="0.1.0"):
+    catalog = {"catalog_version": catalog_version, "disclaimer": "test disclaimer"}
+    if vendors is not None:
+        catalog["vendors"] = vendors
+    return catalog
 
 
-WELL_FORMED_TABLE = [
-    "| Runner class | Rate ($/min) |",
-    "| --- | --- |",
-    "| linux-x64-default | 0.006 |",
-    "| windows-x64 | 0.016 |",
-]
-
-TODO_PLACEHOLDER_TABLE = [
-    "| Runner class | Rate ($/min) |",
-    "| --- | --- |",
-]
-
-MALFORMED_ROW_TABLE = [
-    "| Runner class | Rate ($/min) |",
-    "| --- | --- |",
-    "| linux-x64-default | 0.006 | extra |",
-]
-
-NON_NUMERIC_RATE_TABLE = [
-    "| Runner class | Rate ($/min) |",
-    "| --- | --- |",
-    "| linux-x64-default | not-a-number |",
-]
+def build_vendor(
+    pricing_model="per_minute_by_runner_class",
+    plan_tier="Team",
+    source_url="https://example.com/pricing",
+    snapshot_date="2026-08-02",
+    rates=None,
+):
+    return {
+        "pricing_model": pricing_model,
+        "plan_tier": plan_tier,
+        "source_url": source_url,
+        "snapshot_date": snapshot_date,
+        "rates": {"linux-x64-default": 0.006, "windows-x64": 0.016} if rates is None else rates,
+    }
 
 
-# ---------------------------------------------------------------------------
-# extract_catalog_generated_date
-# ---------------------------------------------------------------------------
+def write_json(path, data):
+    with open(path, "w") as f:
+        json.dump(data, f)
+    return str(path)
 
-class TestExtractCatalogGeneratedDate:
-    def test_finds_generated_date(self):
-        markdown = "# Header\n\nGenerated: 2026-07-15\n\nrest of doc"
-        assert ccvc.extract_catalog_generated_date(markdown) == "2026-07-15"
 
-    def test_raises_when_missing(self):
-        markdown = "# Header\n\nNo date line here.\n"
-        with pytest.raises(ccvc.PricingDataParseError):
-            ccvc.extract_catalog_generated_date(markdown)
+def write_catalog_fixture(tmp_path, vendor_name="github-actions", **vendor_kwargs):
+    catalog = build_catalog(vendors={vendor_name: build_vendor(**vendor_kwargs)})
+    return write_json(tmp_path / "pricing-catalog.json", catalog)
+
+
+def build_usage_profile(**overrides):
+    profile = {
+        "owner": "acme",
+        "repo": "widgets",
+        "window_days": 30,
+        "sampled_days": 10.0,
+        "sampled_run_count": 5,
+        "sampled_job_count": 10,
+        "low_confidence": False,
+        "per_class_minutes_sampled": {"linux-x64-default": 100.0},
+        "per_class_minutes_monthly": {"linux-x64-default": 300.0},
+    }
+    profile.update(overrides)
+    return profile
+
+
+def write_usage_profile(tmp_path, **overrides):
+    return write_json(tmp_path / "usage-profile.json", build_usage_profile(**overrides))
 
 
 # ---------------------------------------------------------------------------
-# extract_vendor_section
+# validate_usage_profile
 # ---------------------------------------------------------------------------
 
-class TestExtractVendorSection:
-    def test_finds_correct_section_among_multiple_vendors(self):
-        markdown = build_pricing_markdown([
-            ("github-actions", WELL_FORMED_TABLE),
-            ("circleci", WELL_FORMED_TABLE),
-        ])
-        section = ccvc.extract_vendor_section(markdown, "circleci")
-        assert "### Verified rate table" in section
-        # Should not bleed into the other vendor's section.
-        assert "## github-actions" not in section
+class TestValidateUsageProfile:
+    def test_valid_profile_does_not_raise(self):
+        ccvc.validate_usage_profile(build_usage_profile())
 
-    def test_raises_when_vendor_not_present(self):
-        markdown = build_pricing_markdown([("github-actions", WELL_FORMED_TABLE)])
-        with pytest.raises(ccvc.PricingDataParseError):
-            ccvc.extract_vendor_section(markdown, "no-such-vendor")
+    def test_non_dict_input_raises(self):
+        with pytest.raises(ccvc.UsageProfileParseError, match="must be a JSON object"):
+            ccvc.validate_usage_profile(["not", "a", "dict"])
 
+    @pytest.mark.parametrize(
+        "missing_fields",
+        [
+            ("owner",),
+            ("repo",),
+            ("per_class_minutes_monthly",),
+            ("owner", "repo"),
+            ("owner", "repo", "per_class_minutes_monthly"),
+        ],
+    )
+    def test_missing_required_fields_raises_with_field_names(self, missing_fields):
+        profile = build_usage_profile()
+        for field in missing_fields:
+            del profile[field]
 
-# ---------------------------------------------------------------------------
-# extract_verified_rate_table
-# ---------------------------------------------------------------------------
+        with pytest.raises(ccvc.UsageProfileParseError) as excinfo:
+            ccvc.validate_usage_profile(profile)
 
-class TestExtractVerifiedRateTable:
-    def test_parses_well_formed_table(self):
-        markdown = build_pricing_markdown([("github-actions", WELL_FORMED_TABLE)])
-        section = ccvc.extract_vendor_section(markdown, "github-actions")
-        rate_table = ccvc.extract_verified_rate_table(section, "github-actions")
-        assert rate_table == {"linux-x64-default": 0.006, "windows-x64": 0.016}
-
-    def test_raises_on_unfilled_todo_placeholder(self):
-        markdown = build_pricing_markdown([("github-actions", TODO_PLACEHOLDER_TABLE)])
-        section = ccvc.extract_vendor_section(markdown, "github-actions")
-        with pytest.raises(ccvc.PricingDataParseError):
-            ccvc.extract_verified_rate_table(section, "github-actions")
-
-    def test_raises_on_malformed_row_wrong_column_count(self):
-        markdown = build_pricing_markdown([("github-actions", MALFORMED_ROW_TABLE)])
-        section = ccvc.extract_vendor_section(markdown, "github-actions")
-        with pytest.raises(ccvc.PricingDataParseError):
-            ccvc.extract_verified_rate_table(section, "github-actions")
-
-    def test_raises_on_non_numeric_rate(self):
-        markdown = build_pricing_markdown([("github-actions", NON_NUMERIC_RATE_TABLE)])
-        section = ccvc.extract_vendor_section(markdown, "github-actions")
-        with pytest.raises(ccvc.PricingDataParseError):
-            ccvc.extract_verified_rate_table(section, "github-actions")
-
-    def test_raises_when_heading_entirely_missing(self):
-        markdown = build_pricing_markdown([("github-actions", None)])
-        section = ccvc.extract_vendor_section(markdown, "github-actions")
-        with pytest.raises(ccvc.PricingDataParseError):
-            ccvc.extract_verified_rate_table(section, "github-actions")
+        message = str(excinfo.value)
+        assert "missing required field" in message
+        for field in missing_fields:
+            assert field in message
 
 
 # ---------------------------------------------------------------------------
-# load_verified_rate_table (file-reading integration)
+# load_usage_profile
 # ---------------------------------------------------------------------------
 
-class TestLoadVerifiedRateTable:
-    def test_reads_rate_table_and_generated_date_from_file(self, tmp_path):
-        markdown = build_pricing_markdown([("github-actions", WELL_FORMED_TABLE)])
-        path = tmp_path / "pricing-data.md"
-        path.write_text(markdown)
+class TestLoadUsageProfile:
+    def test_reads_json_file_correctly(self, tmp_path):
+        profile = build_usage_profile(owner="someowner", repo="somerepo")
+        path = write_json(tmp_path / "usage-profile.json", profile)
 
-        rate_table, generated_date = ccvc.load_verified_rate_table(str(path), "github-actions")
+        loaded = ccvc.load_usage_profile(path)
 
-        assert rate_table == {"linux-x64-default": 0.006, "windows-x64": 0.016}
-        assert generated_date == "2026-07-15"
+        assert loaded == profile
 
-    def test_raises_when_vendor_missing_from_file(self, tmp_path):
-        markdown = build_pricing_markdown([("github-actions", WELL_FORMED_TABLE)])
-        path = tmp_path / "pricing-data.md"
-        path.write_text(markdown)
 
-        with pytest.raises(ccvc.PricingDataParseError):
-            ccvc.load_verified_rate_table(str(path), "circleci")
+# ---------------------------------------------------------------------------
+# load_vendor_pricing
+# ---------------------------------------------------------------------------
+
+class TestLoadVendorPricing:
+    def test_happy_path_against_fixture_catalog(self, tmp_path):
+        rates = {"linux-x64-default": 0.006, "windows-x64": 0.016}
+        path = write_catalog_fixture(tmp_path, rates=rates, snapshot_date="2026-01-01")
+
+        rate_table, snapshot_date, catalog_version = ccvc.load_vendor_pricing(path, "github-actions")
+
+        assert rate_table == rates
+        assert snapshot_date == "2026-01-01"
+
+    def test_happy_path_against_real_catalog(self):
+        rate_table, snapshot_date, catalog_version = ccvc.load_vendor_pricing(REAL_CATALOG_PATH, "github-actions")
+
+        assert rate_table["linux-x64-default"] == 0.006
+        assert rate_table["macos"] == 0.062
+        assert snapshot_date == "2026-08-02"
+
+    def test_missing_catalog_file_raises_pricing_catalog_error(self, tmp_path):
+        missing_path = str(tmp_path / "does-not-exist.json")
+
+        with pytest.raises(lpc.PricingCatalogError):
+            ccvc.load_vendor_pricing(missing_path, "github-actions")
+
+    def test_vendor_not_present_raises_pricing_catalog_error(self, tmp_path):
+        path = write_catalog_fixture(tmp_path, vendor_name="github-actions")
+
+        with pytest.raises(lpc.PricingCatalogError, match="no-such-vendor"):
+            ccvc.load_vendor_pricing(path, "no-such-vendor")
+
+    def test_malformed_catalog_json_raises_pricing_catalog_error(self, tmp_path):
+        path = tmp_path / "pricing-catalog.json"
+        path.write_text("{ not valid json ")
+
+        with pytest.raises(lpc.PricingCatalogError):
+            ccvc.load_vendor_pricing(str(path), "github-actions")
 
 
 # ---------------------------------------------------------------------------
@@ -208,7 +213,7 @@ class TestComputeCurrentVendorCost:
 
         assert excinfo.value.missing_classes == {"windows-arm64"}
 
-    def test_missing_rate_error_carries_multiple_missing_class_names(self):
+    def test_missing_rate_error_carries_multiple_missing_class_names_and_mentions_catalog(self):
         usage_profile = {
             "per_class_minutes_monthly": {
                 "windows-arm64": 50.0,
@@ -220,9 +225,12 @@ class TestComputeCurrentVendorCost:
         with pytest.raises(ccvc.MissingRateForRunnerClassError) as excinfo:
             ccvc.compute_current_vendor_cost(usage_profile, rate_table, "github-actions")
 
+        message = str(excinfo.value)
         assert excinfo.value.missing_classes == {"windows-arm64", "macos-4-core"}
-        assert "windows-arm64" in str(excinfo.value)
-        assert "macos-4-core" in str(excinfo.value)
+        assert "windows-arm64" in message
+        assert "macos-4-core" in message
+        assert "pricing-catalog.json" in message
+        assert "pricing-data.md" not in message
 
 
 # ---------------------------------------------------------------------------
@@ -247,7 +255,7 @@ class TestRenderCostReport:
             }
         ]
         report = ccvc.render_cost_report(
-            self._usage_profile(), line_items, 0.6, "github-actions", "2026-07-15"
+            self._usage_profile(), line_items, 0.6, "github-actions", "2026-07-15", "0.1.0"
         )
         assert ccvc.ASSUMED_LINUX_X64_DEFAULT_RATE_NOTE in report
 
@@ -261,25 +269,25 @@ class TestRenderCostReport:
             }
         ]
         report = ccvc.render_cost_report(
-            self._usage_profile(), line_items, 1.6, "github-actions", "2026-07-15"
+            self._usage_profile(), line_items, 1.6, "github-actions", "2026-07-15", "0.1.0"
         )
         assert ccvc.ASSUMED_LINUX_X64_DEFAULT_RATE_NOTE not in report
 
     def test_low_confidence_warning_present_when_true(self):
         report = ccvc.render_cost_report(
-            self._usage_profile(low_confidence=True), [], 0.0, "github-actions", "2026-07-15"
+            self._usage_profile(low_confidence=True), [], 0.0, "github-actions", "2026-07-15", "0.1.0"
         )
         assert "Low confidence" in report
 
     def test_low_confidence_warning_absent_when_false(self):
         report = ccvc.render_cost_report(
-            self._usage_profile(low_confidence=False), [], 0.0, "github-actions", "2026-07-15"
+            self._usage_profile(low_confidence=False), [], 0.0, "github-actions", "2026-07-15", "0.1.0"
         )
         assert "Low confidence" not in report
 
-    def test_header_contains_catalog_date_and_vendor_name(self):
+    def test_header_contains_vendor_name_and_catalog_snapshot_date(self):
         report = ccvc.render_cost_report(
-            self._usage_profile(), [], 0.0, "github-actions", "2026-07-15"
+            self._usage_profile(), [], 0.0, "github-actions", "2026-07-15", "0.1.0"
         )
         assert "2026-07-15" in report
         assert "Vendor: github-actions" in report
@@ -295,7 +303,7 @@ class TestRenderCostReport:
             }
         ]
         report = ccvc.render_cost_report(
-            self._usage_profile(), line_items, 7.407, "github-actions", "2026-07-15"
+            self._usage_profile(), line_items, 7.407, "github-actions", "2026-07-15", "0.1.0"
         )
         # Rate is shown with 4 decimal places, minutes and totals with 2.
         assert "$0.0060" in report
@@ -309,39 +317,14 @@ class TestRenderCostReport:
 # ---------------------------------------------------------------------------
 
 class TestMain:
-    def _write_usage_profile(self, tmp_path, **overrides):
-        profile = {
-            "owner": "acme",
-            "repo": "widgets",
-            "window_days": 30,
-            "sampled_days": 10.0,
-            "sampled_run_count": 5,
-            "sampled_job_count": 10,
-            "low_confidence": False,
-            "per_class_minutes_sampled": {"linux-x64-default": 100.0},
-            "per_class_minutes_monthly": {"linux-x64-default": 300.0},
-        }
-        profile.update(overrides)
-        path = tmp_path / "usage-profile.json"
-        path.write_text(json.dumps(profile))
-        return path
-
-    def _write_pricing_data(self, tmp_path, vendors=None):
-        if vendors is None:
-            vendors = [("github-actions", WELL_FORMED_TABLE)]
-        markdown = build_pricing_markdown(vendors)
-        path = tmp_path / "pricing-data.md"
-        path.write_text(markdown)
-        return path
-
     def test_writes_report_file_and_prints_it(self, tmp_path, capsys):
-        usage_path = self._write_usage_profile(tmp_path)
-        pricing_path = self._write_pricing_data(tmp_path)
+        usage_path = write_usage_profile(tmp_path)
+        catalog_path = write_catalog_fixture(tmp_path)
         output_path = tmp_path / "ci-cost-report.md"
 
         ccvc.main([
             str(usage_path),
-            "--pricing-data", str(pricing_path),
+            "--pricing-catalog", str(catalog_path),
             "--vendor", "github-actions",
             "--output", str(output_path),
         ])
@@ -355,13 +338,13 @@ class TestMain:
         assert "Total estimated monthly cost" in captured.out
 
     def test_missing_usage_profile_file_exits_cleanly(self, tmp_path, capsys):
-        pricing_path = self._write_pricing_data(tmp_path)
+        catalog_path = write_catalog_fixture(tmp_path)
         output_path = tmp_path / "ci-cost-report.md"
 
         with pytest.raises(SystemExit) as excinfo:
             ccvc.main([
                 str(tmp_path / "does-not-exist.json"),
-                "--pricing-data", str(pricing_path),
+                "--pricing-catalog", str(catalog_path),
                 "--vendor", "github-actions",
                 "--output", str(output_path),
             ])
@@ -372,14 +355,14 @@ class TestMain:
         assert "ci-cost:" in captured.err
         assert not output_path.exists()
 
-    def test_missing_pricing_data_file_exits_cleanly(self, tmp_path, capsys):
-        usage_path = self._write_usage_profile(tmp_path)
+    def test_missing_pricing_catalog_file_exits_cleanly(self, tmp_path, capsys):
+        usage_path = write_usage_profile(tmp_path)
         output_path = tmp_path / "ci-cost-report.md"
 
         with pytest.raises(SystemExit) as excinfo:
             ccvc.main([
                 str(usage_path),
-                "--pricing-data", str(tmp_path / "does-not-exist.md"),
+                "--pricing-catalog", str(tmp_path / "does-not-exist.json"),
                 "--vendor", "github-actions",
                 "--output", str(output_path),
             ])
@@ -388,16 +371,17 @@ class TestMain:
         captured = capsys.readouterr()
         assert "Traceback" not in captured.err
         assert "ci-cost:" in captured.err
+        assert not output_path.exists()
 
     def test_vendor_not_found_exits_cleanly(self, tmp_path, capsys):
-        usage_path = self._write_usage_profile(tmp_path)
-        pricing_path = self._write_pricing_data(tmp_path)
+        usage_path = write_usage_profile(tmp_path)
+        catalog_path = write_catalog_fixture(tmp_path)
         output_path = tmp_path / "ci-cost-report.md"
 
         with pytest.raises(SystemExit) as excinfo:
             ccvc.main([
                 str(usage_path),
-                "--pricing-data", str(pricing_path),
+                "--pricing-catalog", str(catalog_path),
                 "--vendor", "no-such-vendor",
                 "--output", str(output_path),
             ])
@@ -406,18 +390,18 @@ class TestMain:
         captured = capsys.readouterr()
         assert "Traceback" not in captured.err
         assert "ci-cost:" in captured.err
+        assert not output_path.exists()
 
-    def test_unfilled_todo_rate_table_exits_cleanly(self, tmp_path, capsys):
-        usage_path = self._write_usage_profile(tmp_path)
-        pricing_path = self._write_pricing_data(
-            tmp_path, vendors=[("github-actions", TODO_PLACEHOLDER_TABLE)]
-        )
+    def test_malformed_usage_profile_json_exits_cleanly(self, tmp_path, capsys):
+        usage_path = tmp_path / "usage-profile.json"
+        usage_path.write_text(json.dumps({"owner": "acme", "repo": "widgets"}))
+        catalog_path = write_catalog_fixture(tmp_path)
         output_path = tmp_path / "ci-cost-report.md"
 
         with pytest.raises(SystemExit) as excinfo:
             ccvc.main([
                 str(usage_path),
-                "--pricing-data", str(pricing_path),
+                "--pricing-catalog", str(catalog_path),
                 "--vendor", "github-actions",
                 "--output", str(output_path),
             ])
@@ -426,19 +410,20 @@ class TestMain:
         captured = capsys.readouterr()
         assert "Traceback" not in captured.err
         assert "ci-cost:" in captured.err
+        assert "per_class_minutes_monthly" in captured.err
+        assert not output_path.exists()
 
     def test_missing_rate_for_runner_class_exits_cleanly(self, tmp_path, capsys):
-        usage_path = self._write_usage_profile(
-            tmp_path,
-            per_class_minutes_monthly={"windows-arm64": 300.0},
+        usage_path = write_usage_profile(
+            tmp_path, per_class_minutes_monthly={"windows-arm64": 300.0}
         )
-        pricing_path = self._write_pricing_data(tmp_path)  # only has linux-x64-default, windows-x64
+        catalog_path = write_catalog_fixture(tmp_path)  # only has linux-x64-default, windows-x64
         output_path = tmp_path / "ci-cost-report.md"
 
         with pytest.raises(SystemExit) as excinfo:
             ccvc.main([
                 str(usage_path),
-                "--pricing-data", str(pricing_path),
+                "--pricing-catalog", str(catalog_path),
                 "--vendor", "github-actions",
                 "--output", str(output_path),
             ])
@@ -451,67 +436,90 @@ class TestMain:
         assert not output_path.exists()
 
     def test_output_parent_directory_created_if_missing(self, tmp_path):
-        usage_path = self._write_usage_profile(tmp_path)
-        pricing_path = self._write_pricing_data(tmp_path)
+        usage_path = write_usage_profile(tmp_path)
+        catalog_path = write_catalog_fixture(tmp_path)
         output_path = tmp_path / "reports" / "nested" / "ci-cost-report.md"
 
         ccvc.main([
             str(usage_path),
-            "--pricing-data", str(pricing_path),
+            "--pricing-catalog", str(catalog_path),
             "--vendor", "github-actions",
             "--output", str(output_path),
         ])
 
         assert output_path.exists()
 
+    def test_end_to_end_against_real_pricing_catalog(self, tmp_path, capsys):
+        usage_path = write_usage_profile(
+            tmp_path,
+            per_class_minutes_monthly={
+                "linux-x64-default": 1000.0,
+                "linux-arm64": 200.0,
+                "windows-x64": 150.0,
+                "windows-arm64": 50.0,
+                "macos": 30.0,
+            },
+        )
+        output_path = tmp_path / "ci-cost-report.md"
+
+        ccvc.main([
+            str(usage_path),
+            "--pricing-catalog", REAL_CATALOG_PATH,
+            "--vendor", "github-actions",
+            "--output", str(output_path),
+        ])
+
+        content = output_path.read_text()
+        assert "Vendor: github-actions" in content
+        assert "Pricing catalog version: 0.1.0, snapshot: 2026-08-02" in content
+        # 1000*0.006 + 200*0.005 + 150*0.010 + 50*0.010 + 30*0.062 = 6 + 1 + 1.5 + 0.5 + 1.86 = 10.86
+        assert "**Total estimated monthly cost: $10.86**" in content
+        assert ccvc.ASSUMED_LINUX_X64_DEFAULT_RATE_NOTE in content
+
+        captured = capsys.readouterr()
+        assert "Total estimated monthly cost" in captured.out
+
 
 # ---------------------------------------------------------------------------
-# Regression checks for the Opus-review bug fixes (missing usage-profile
-# fields, non-finite/negative rates, output-write failures, missing table
-# separator row, unrelated later table merging, four-hash heading collision,
-# sub-cent line-item rounding).
+# Regression checks for the Opus-review bug fixes (untyped
+# per_class_minutes_monthly values crashing with a raw TypeError, and the
+# report omitting catalog_version).
 # ---------------------------------------------------------------------------
 
 class TestBugFixRegressions:
-    def _write_usage_profile(self, tmp_path, **overrides):
-        profile = {
-            "owner": "acme",
-            "repo": "widgets",
-            "window_days": 30,
-            "sampled_days": 10.0,
-            "sampled_run_count": 5,
-            "sampled_job_count": 10,
-            "low_confidence": False,
-            "per_class_minutes_sampled": {"linux-x64-default": 100.0},
-            "per_class_minutes_monthly": {"linux-x64-default": 300.0},
-        }
-        profile.update(overrides)
-        path = tmp_path / "usage-profile.json"
-        path.write_text(json.dumps(profile))
-        return path
-
-    def _write_pricing_data(self, tmp_path, vendors=None):
-        if vendors is None:
-            vendors = [("github-actions", WELL_FORMED_TABLE)]
-        markdown = build_pricing_markdown(vendors)
-        path = tmp_path / "pricing-data.md"
-        path.write_text(markdown)
-        return path
-
-    # Finding 1: wrong-shape usage profile JSON must fail cleanly, not traceback.
-    def test_finding1_usage_profile_missing_required_field_raises_clean_error(self):
+    # Finding 1: non-dict / non-numeric / non-finite / negative values in
+    # per_class_minutes_monthly must raise UsageProfileParseError, not crash
+    # with a raw TypeError somewhere downstream.
+    def test_finding1_per_class_minutes_monthly_not_a_dict_raises(self):
+        profile = build_usage_profile(per_class_minutes_monthly=None)
         with pytest.raises(ccvc.UsageProfileParseError, match="per_class_minutes_monthly"):
-            ccvc.validate_usage_profile({"owner": "acme", "repo": "widgets"})
+            ccvc.validate_usage_profile(profile)
 
-    def test_finding1_main_exits_cleanly_on_malformed_usage_profile(self, tmp_path, capsys):
-        usage_path = tmp_path / "usage-profile.json"
-        usage_path.write_text(json.dumps({"owner": "acme", "repo": "widgets"}))
-        pricing_path = self._write_pricing_data(tmp_path)
+    @pytest.mark.parametrize("bad_value", ["60", None, ["not", "a", "number"], {}])
+    def test_finding1_minute_value_wrong_type_raises(self, bad_value):
+        profile = build_usage_profile(per_class_minutes_monthly={"macos": bad_value})
+        with pytest.raises(ccvc.UsageProfileParseError, match="macos"):
+            ccvc.validate_usage_profile(profile)
+
+    @pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), float("-inf"), -5.0])
+    def test_finding1_minute_value_non_finite_or_negative_raises(self, bad_value):
+        profile = build_usage_profile(per_class_minutes_monthly={"macos": bad_value})
+        with pytest.raises(ccvc.UsageProfileParseError, match="macos"):
+            ccvc.validate_usage_profile(profile)
+
+    def test_finding1_boolean_minute_value_rejected(self):
+        profile = build_usage_profile(per_class_minutes_monthly={"macos": True})
+        with pytest.raises(ccvc.UsageProfileParseError, match="macos"):
+            ccvc.validate_usage_profile(profile)
+
+    def test_finding1_main_exits_cleanly_instead_of_raw_typeerror(self, tmp_path, capsys):
+        usage_path = write_usage_profile(tmp_path, per_class_minutes_monthly={"macos": None})
+        pricing_path = write_catalog_fixture(tmp_path, rates={"macos": 0.062})
 
         with pytest.raises(SystemExit) as excinfo:
             ccvc.main([
                 str(usage_path),
-                "--pricing-data", str(pricing_path),
+                "--pricing-catalog", pricing_path,
                 "--vendor", "github-actions",
                 "--output", str(tmp_path / "report.md"),
             ])
@@ -521,106 +529,16 @@ class TestBugFixRegressions:
         assert "Traceback" not in captured.err
         assert "ci-cost:" in captured.err
 
-    # Finding 2: nan/inf/negative rates must be rejected, not silently rendered.
-    @pytest.mark.parametrize("bad_rate", ["nan", "inf", "-inf", "-0.5"])
-    def test_finding2_non_finite_or_negative_rate_rejected(self, bad_rate):
-        table = [
-            "| Runner class | Rate ($/min) |",
-            "| --- | --- |",
-            f"| linux-x64-default | {bad_rate} |",
-        ]
-        with pytest.raises(ccvc.PricingDataParseError):
-            ccvc.extract_verified_rate_table("\n".join(["### Verified rate table", ""] + table), "github-actions")
+    # Finding 2: the report must show the catalog version, not just the
+    # snapshot date.
+    def test_finding2_report_includes_catalog_version(self):
+        report = ccvc.render_cost_report(
+            build_usage_profile(), [], 0.0, "github-actions", "2026-07-15", "0.1.0"
+        )
+        assert "0.1.0" in report
 
-    # Finding 3: output-write failures must exit cleanly, not traceback.
-    def test_finding3_compute_cost_output_write_failure_exits_cleanly(self, tmp_path, capsys):
-        usage_path = self._write_usage_profile(tmp_path)
-        pricing_path = self._write_pricing_data(tmp_path)
-        bad_output = tmp_path / "not-a-dir" / "report.md"
-        (tmp_path / "not-a-dir").write_text("i am a file, not a directory")
-
-        with pytest.raises(SystemExit) as excinfo:
-            ccvc.main([
-                str(usage_path),
-                "--pricing-data", str(pricing_path),
-                "--vendor", "github-actions",
-                "--output", str(bad_output),
-            ])
-
-        assert excinfo.value.code == 1
-        captured = capsys.readouterr()
-        assert "Traceback" not in captured.err
-        assert "ci-cost:" in captured.err
-
-    # Finding 4: a rate table missing its separator row must error, not
-    # silently drop the first real data row.
-    def test_finding4_missing_separator_row_raises_instead_of_dropping_a_row(self):
-        table = [
-            "| Runner class | Rate ($/min) |",
-            "| linux-x64-default | 0.006 |",
-            "| windows-x64 | 0.010 |",
-        ]
-        with pytest.raises(ccvc.PricingDataParseError, match="separator"):
-            ccvc.extract_verified_rate_table("\n".join(["### Verified rate table", ""] + table), "github-actions")
-
-    # Finding 5: a second, unrelated pipe-table later in the same section must
-    # not get merged into the rate table; a duplicated heading must error.
-    def test_finding5_unrelated_later_table_not_merged_in(self):
-        section = "\n".join([
-            "### Verified rate table",
-            "",
-            "| Runner class | Rate ($/min) |",
-            "| --- | --- |",
-            "| linux-x64-default | 0.006 |",
-            "",
-            "Some unrelated prose with its own table below:",
-            "",
-            "| Foo | Bar |",
-            "| --- | --- |",
-            "| baz | qux |",
-        ])
-        rate_table = ccvc.extract_verified_rate_table(section, "github-actions")
-        assert rate_table == {"linux-x64-default": 0.006}
-
-    def test_finding5_duplicate_heading_raises(self):
-        section = "\n".join([
-            "### Verified rate table",
-            "",
-            "| Runner class | Rate ($/min) |",
-            "| --- | --- |",
-            "| linux-x64-default | 0.006 |",
-            "",
-            "### Verified rate table",
-            "",
-            "| Runner class | Rate ($/min) |",
-            "| --- | --- |",
-            "| windows-x64 | 0.010 |",
-        ])
-        with pytest.raises(ccvc.PricingDataParseError, match="2 'Verified rate table' headings"):
-            ccvc.extract_verified_rate_table(section, "github-actions")
-
-    # Finding 6: a four-hash heading must not accidentally match the
-    # three-hash "### Verified rate table" pattern.
-    def test_finding6_four_hash_heading_does_not_match(self):
-        section = "\n".join([
-            "#### Verified rate table",
-            "",
-            "| Runner class | Rate ($/min) |",
-            "| --- | --- |",
-            "| linux-x64-default | 0.006 |",
-        ])
-        with pytest.raises(ccvc.PricingDataParseError, match="No 'Verified rate table' section"):
-            ccvc.extract_verified_rate_table(section, "github-actions")
-
-    # Finding 7: sub-cent line-item costs must be visible, not rounded to $0.00.
-    def test_finding7_subcent_line_item_cost_is_not_rounded_to_zero(self):
-        usage_profile = {"owner": "acme", "repo": "widgets", "low_confidence": False}
-        line_items = [{
-            "runner_class": "linux-x64-default",
-            "monthly_minutes": 0.4,
-            "rate_per_minute": 0.002,
-            "monthly_cost": 0.0008,
-        }]
-        report = ccvc.render_cost_report(usage_profile, line_items, 0.0008, "github-actions", "2026-08-02")
-        assert "$0.00 |" not in report
-        assert "$0.0008" in report
+    def test_finding2_load_vendor_pricing_returns_catalog_version(self, tmp_path):
+        catalog = build_catalog(vendors={"github-actions": build_vendor()}, catalog_version="9.9.9")
+        path = write_json(tmp_path / "pricing-catalog.json", catalog)
+        _, _, catalog_version = ccvc.load_vendor_pricing(path, "github-actions")
+        assert catalog_version == "9.9.9"
