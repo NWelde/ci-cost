@@ -390,3 +390,52 @@ here, newest first.
 - Rates are read and rewritten as JSON, so hand formatting in
   `pricing-catalog.json` is normalized to two-space indent. Existing vendor
   entries are otherwise untouched.
+
+## 2026-08-03 (comparison report, and ci-cost becomes a skill)
+
+- **Reversed the agent-skill non-goal.** `design.md` listed skill packaging
+  under Non-goals and `CLAUDE.md` said not to add it unless asked. Nathan
+  asked. `ci-cost` is now a skill (`.claude/skills/ci-cost/SKILL.md`) that
+  *wraps* the scripts; the scripts stay runnable and testable without an LLM,
+  so nothing already built was discarded and the cost math is still
+  verifiable in isolation.
+- The reasoning, worth recording because it decided the report's whole
+  shape: how a comparison should be explained depends on the repo. A vendor
+  with no macOS runners is the headline for a repo that builds an iOS app and
+  irrelevant noise for one that doesn't. Any fixed template gets one of those
+  two wrong. Interpreting computed facts for a specific repo is a judgment;
+  producing the facts is not. So the deterministic layer emits facts and
+  takes no position on ranking.
+- This dissolved three open design questions that would otherwise have been
+  hardcoded: how to rank a vendor that can't run the full workload, what the
+  report leads with, and how much the report editorializes. All three move to
+  the skill, per repo.
+- Added `scripts/build_comparison.py` and `tests/build_comparison/`
+  (28 tests). Prices a usage profile against every catalog vendor and emits
+  JSON — no prose, no ranking policy, no recommendation field.
+  - The current vendor is priced through the *same* replay path as everyone
+    else, so its number cannot drift from the ones it is compared against.
+  - `is_like_for_like` marks a vendor that cannot run part of the workload.
+    Vendors are ordered cheapest-first for stable output, which is
+    deliberately **not** a ranking: a partial vendor has a smaller total and
+    sorts high. An `ordering_note` in the output says so, because any
+    consumer ranking on `total_monthly_cost` alone will mislead.
+  - `excluded_cost_on_current_vendor` prices the classes a vendor can't run
+    at the current vendor's rates. "Excludes 320 macOS minutes" is only
+    legible once it reads "$19.84/month". Returns null rather than a
+    misleading 0 when the current vendor has no rate for those classes either.
+  - **Resolved the unmapped-class question**: a vendor missing a rate for a
+    class the repo uses is recorded in `could_not_price` with the missing
+    class names, instead of aborting the whole comparison. Never silent, but
+    one half-finished catalog entry no longer blocks every other vendor. The
+    exception is the current vendor — without it there is no baseline, so
+    that still raises.
+- `SKILL.md` carries the prohibitions explicitly, since an LLM writing a cost
+  report drifts toward advice and toward "correcting" figures: never produce,
+  adjust, round or re-derive a number; never fill in a missing rate; never
+  recommend migrating. Formatting `58.4032` as `$58.40` is allowed; deciding
+  a number looks wrong and changing it is not.
+- Narrowed `design.md`'s determinism claim. It said the computed comparison
+  is 100% reproducible, which stays true of `build_comparison.py`'s output
+  but is not true of an LLM-written report. The numbers are reproducible; the
+  prose isn't, and the doc now says so rather than quietly overclaiming.
