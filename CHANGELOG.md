@@ -439,3 +439,38 @@ here, newest first.
   is 100% reproducible, which stays true of `build_comparison.py`'s output
   but is not true of an LLM-written report. The numbers are reproducible; the
   prose isn't, and the doc now says so rather than quietly overclaiming.
+- Opus review pass on `build_comparison.py` found and fixed four defects:
+  - **Malformed usage profiles reached a raw traceback.** The script read
+    `per_class_minutes_monthly`, `owner` and `repo` with no validation, while
+    `compute_current_vendor_cost.validate_usage_profile` already existed and
+    was simply not called. Minutes given as `"500"` raised a `TypeError` from
+    inside the replay layer — and against an integer rate would not have
+    raised at all, since `"500" * 2` silently produces a string. Negative and
+    NaN minutes were priced straight into the totals. Now validated up front,
+    with `KeyError` removed from `main()`'s except tuple where it was masking
+    real bugs.
+  - **A zero-minute excluded class made `excluded_cost_on_current_vendor`
+    wrongly `null`**, which per its own contract means "the current vendor
+    has no rate either" — when in fact it does and the answer is `0.0`.
+    Reachable in practice, since `pull_github_data.py` rounds monthly minutes
+    to two decimals and a barely-used class can land on `0.0`. Fixed by
+    reading the `rate_per_minute` the replay layer already emits (dollars per
+    minute for every archetype, credit-based included) instead of
+    re-deriving it as cost/minutes.
+  - **The output aliased the caller's usage profile**, so mutating the
+    returned document mutated the input.
+  - **`SKILL.md` promised a figure the script may not provide.** It said
+    `excluded_cost_on_current_vendor` "gives you that figure" without noting
+    the field is absent when nothing is excluded and `null` when the current
+    vendor lacks the rate — next to "never fill in a missing rate", exactly
+    the ambiguity that yields a fabricated dollar amount. It also told the
+    agent to name missing runner classes for every `could_not_price` entry,
+    but the `unsupported_pricing_model` branch always emits an empty list.
+    Both now documented per `reason`.
+- Judged acceptable and left alone: sort determinism (ties break on vendor
+  name), float accumulation, and `is_like_for_like` flagging a vendor over a
+  zero-minute excluded class — that last one is a false alarm rather than a
+  false "cheaper", so it errs on the safe side of the central invariant.
+- 12 regression tests added, including the first `credit_based` fixture in
+  this suite, pinning that a credit-priced current vendor yields dollars
+  rather than credits. Suite: 397 passed, 1 skipped.
