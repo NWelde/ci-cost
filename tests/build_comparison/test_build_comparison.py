@@ -35,6 +35,20 @@ def per_minute_vendor(rates, equivalents=None, plan_tier="Team", snapshot="2026-
     return entry
 
 
+def credit_based_vendor(credits_per_minute, usd_per_credit, equivalents=None):
+    entry = {
+        "pricing_model": "credit_based",
+        "plan_tier": "Performance",
+        "source_url": "https://example.com/pricing",
+        "snapshot_date": "2026-08-03",
+        "credits_per_minute": credits_per_minute,
+        "usd_per_credit": usd_per_credit,
+    }
+    if equivalents is not None:
+        entry["runner_class_equivalents"] = equivalents
+    return entry
+
+
 def build_catalog(vendors=None):
     if vendors is None:
         vendors = {
@@ -161,6 +175,36 @@ class TestPartialCoverage:
 
         assert find(c, "starsling")["excluded_cost_on_current_vendor"] is None
 
+    # A class whose measured minutes round to zero still has a rate on the
+    # current vendor. Deriving the rate as cost/minutes lost it and reported
+    # None, which reads as "no rate for those classes" — a different claim.
+    def test_zero_minute_exclusion_is_priced_at_zero_not_none(self):
+        c = bc.build_comparison(
+            build_usage({"linux-x64-default": 5000.0, "macos": 0.0}), build_catalog()
+        )
+
+        assert find(c, "starsling")["excluded_cost_on_current_vendor"] == 0.0
+
+    # The current vendor's own rates are credits here. The excluded minutes
+    # must be priced in dollars, not credits, or the gap is overstated by
+    # orders of magnitude.
+    def test_excluded_cost_is_dollars_when_current_vendor_prices_in_credits(self):
+        catalog = build_catalog({
+            "github-actions": credit_based_vendor(
+                {"linux-x64-default": 5.0, "macos": 50.0}, 0.0006
+            ),
+            "starsling": per_minute_vendor(
+                {"linux-x64-default": 0.004},
+                {"linux-x64-default": "2 vCPU", "macos": None},
+            ),
+        })
+
+        c = bc.build_comparison(build_usage(), catalog)
+
+        assert find(c, "starsling")["excluded_cost_on_current_vendor"] == pytest.approx(
+            320 * 50.0 * 0.0006
+        )
+
 
 # ---------------------------------------------------------------------------
 # Vendors that cannot be priced at all
@@ -214,6 +258,69 @@ class TestCouldNotPrice:
     def test_current_vendor_absent_from_catalog_raises(self):
         with pytest.raises(bc.ComparisonError, match="not in the pricing catalog"):
             bc.build_comparison(build_usage(), build_catalog(), current_vendor="nope")
+
+    def test_unsupported_pricing_model_is_recorded_not_raised(self):
+        seat_based = per_minute_vendor({"linux-x64-default": 0.004, "macos": 0.05})
+        seat_based["pricing_model"] = "per_active_user_flat_plus_usage"
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006, "macos": 0.062}),
+            "buildkite": seat_based,
+        })
+
+        c = bc.build_comparison(build_usage(), catalog)
+
+        assert [f["vendor"] for f in c["could_not_price"]] == ["buildkite"]
+        assert c["could_not_price"][0]["reason"] == "unsupported_pricing_model"
+        assert c["could_not_price"][0]["missing_runner_classes"] == []
+        assert [v["vendor"] for v in c["vendors"]] == ["github-actions"]
+
+
+# ---------------------------------------------------------------------------
+# Malformed input reaches a typed error, never a traceback
+# ---------------------------------------------------------------------------
+
+class TestUsageProfileValidation:
+    @pytest.mark.parametrize("profile", [
+        [1, 2],
+        {"owner": "octocat"},
+        {"owner": "o", "repo": "r", "per_class_minutes_monthly": []},
+        {"owner": "o", "repo": "r", "per_class_minutes_monthly": {"linux-x64-default": "500"}},
+        {"owner": "o", "repo": "r", "per_class_minutes_monthly": {"linux-x64-default": -1.0}},
+        {"owner": "o", "repo": "r", "per_class_minutes_monthly": {"linux-x64-default": float("nan")}},
+    ])
+    def test_malformed_profile_raises_comparison_error(self, profile):
+        with pytest.raises(bc.ComparisonError):
+            bc.build_comparison(profile, build_catalog())
+
+
+# ---------------------------------------------------------------------------
+# Determinism and input safety
+# ---------------------------------------------------------------------------
+
+class TestDeterminismAndInputSafety:
+    def test_equal_totals_are_ordered_by_vendor_name(self):
+        rates = {"linux-x64-default": 0.006, "macos": 0.062}
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor(dict(rates)),
+            "zebra-ci": per_minute_vendor(dict(rates)),
+            "alpha-ci": per_minute_vendor(dict(rates)),
+        })
+
+        c = bc.build_comparison(build_usage(), catalog)
+
+        assert [v["vendor"] for v in c["vendors"]] == ["alpha-ci", "github-actions", "zebra-ci"]
+
+    def test_caller_inputs_are_not_mutated_or_aliased(self):
+        usage = build_usage()
+        catalog = build_catalog()
+        usage_before = json.loads(json.dumps(usage))
+        catalog_before = json.loads(json.dumps(catalog))
+
+        c = bc.build_comparison(usage, catalog)
+        c["usage"]["per_class_minutes_monthly"]["macos"] = 999.0
+
+        assert usage == usage_before
+        assert catalog == catalog_before
 
 
 # ---------------------------------------------------------------------------
@@ -309,3 +416,17 @@ class TestMain:
             bc.main([str(bad), "--pricing-catalog", catalog])
 
         assert excinfo.value.code == 1
+
+    # A malformed profile used to escape as a TypeError from the replay layer.
+    def test_malformed_usage_profile_reports_what_is_wrong(self, tmp_path, capsys):
+        _, catalog = self._write(tmp_path)
+        bad = tmp_path / "bad-usage.json"
+        bad.write_text(json.dumps({"owner": "o", "repo": "r", "per_class_minutes_monthly": []}))
+
+        with pytest.raises(SystemExit):
+            bc.main([str(bad), "--pricing-catalog", catalog])
+
+        err = capsys.readouterr().err
+        assert "ci-cost:" in err
+        assert "per_class_minutes_monthly" in err
+        assert "Traceback" not in err
