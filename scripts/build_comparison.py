@@ -24,6 +24,7 @@ import os
 import sys
 from datetime import datetime, timezone
 
+import compute_current_vendor_cost as current_vendor_cost
 import load_pricing_catalog as lpc
 import replay_cross_vendor_cost as replay
 
@@ -45,9 +46,12 @@ def price_excluded_minutes_on_current_vendor(excluded_line_items, current_vendor
     """
     if current_vendor_result is None:
         return None
-    rate_by_class = {item["runner_class"]: item["monthly_cost"] / item["monthly_minutes"]
-                     for item in current_vendor_result.line_items
-                     if item["monthly_minutes"] > 0}
+    # rate_per_minute is already in dollars per minute for every archetype,
+    # credit-based included, so it is read rather than re-derived from
+    # cost/minutes — which would lose the rate of any class that happens to
+    # have zero measured minutes and report None as if the rate were missing.
+    rate_by_class = {item["runner_class"]: item["rate_per_minute"]
+                     for item in current_vendor_result.line_items}
     total = 0.0
     for item in excluded_line_items:
         runner_class = item["runner_class"]
@@ -82,6 +86,14 @@ def build_vendor_record(result, current_vendor_result, current_vendor):
 
 
 def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VENDOR):
+    # Validated up front and in one place: without this, a malformed profile
+    # surfaces as a TypeError from deep inside the replay layer, or worse
+    # prices non-numeric minutes into a nonsense total.
+    try:
+        current_vendor_cost.validate_usage_profile(usage_profile)
+    except current_vendor_cost.UsageProfileParseError as e:
+        raise ComparisonError(str(e)) from e
+
     vendors = sorted(catalog["vendors"])
     if current_vendor not in catalog["vendors"]:
         raise ComparisonError(
@@ -133,7 +145,7 @@ def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VEND
         "current_vendor": current_vendor,
         "current_vendor_monthly_cost": current_result.total_monthly_cost,
         "usage": {
-            "per_class_minutes_monthly": usage_profile["per_class_minutes_monthly"],
+            "per_class_minutes_monthly": dict(usage_profile["per_class_minutes_monthly"]),
             "low_confidence": bool(usage_profile.get("low_confidence")),
             "sampled_days": usage_profile.get("sampled_days"),
             "sampled_job_count": usage_profile.get("sampled_job_count"),
@@ -163,7 +175,7 @@ def main(argv=None):
             usage_profile = json.load(f)
         catalog = lpc.load_pricing_catalog(args.pricing_catalog)
         comparison = build_comparison(usage_profile, catalog, args.current_vendor)
-    except (OSError, json.JSONDecodeError, lpc.PricingCatalogError, ComparisonError, KeyError) as e:
+    except (OSError, json.JSONDecodeError, lpc.PricingCatalogError, ComparisonError) as e:
         print(f"ci-cost: {e}", file=sys.stderr)
         sys.exit(1)
 
