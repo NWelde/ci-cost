@@ -10,12 +10,38 @@
       "rates": {
         "linux-x64-default": 0.006,
         "linux-arm64": 0.005,
-        "windows-x64": 0.010,
-        "windows-arm64": 0.010,
+        "windows-x64": 0.01,
+        "windows-arm64": 0.01,
         "macos": 0.062
       },
       "notes": {
-        "linux-x64-default": "GitHub bills default (non-sized) Linux x64 jobs as either actions_linux_slim ($0.002/min) or actions_linux ($0.006/min); nothing in job data indicates which. This catalog assumes the higher/standard rate so cost is never understated — treat this entry as an upper bound, not a confirmed number."
+        "linux-x64-default": "GitHub bills default (non-sized) Linux x64 jobs as either actions_linux_slim ($0.002/min) or actions_linux ($0.006/min); nothing in job data indicates which. This catalog assumes the higher/standard rate so cost is never understated \u2014 treat this entry as an upper bound, not a confirmed number."
+      }
+    },
+    "starsling": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Usage-based (pay-as-you-go, non-negotiated)",
+      "source_url": "https://starsling.dev/",
+      "snapshot_date": "2026-08-03",
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-x64-64-core": 0.128
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "2 vCPU / 8 GB (starsling-ubuntu-24.04)",
+        "linux-x64-4-core": "4 vCPU / 16 GB",
+        "linux-x64-8-core": "8 vCPU / 32 GB",
+        "linux-x64-16-core": "16 vCPU / 64 GB",
+        "linux-x64-32-core": "32 vCPU / 128 GB",
+        "linux-x64-64-core": "64 vCPU / 256 GB",
+        "linux-arm64": null,
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
       }
     }
   }
