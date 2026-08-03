@@ -2,5 +2,45 @@
   {
     "name": "github-actions",
     "url": "https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions"
+  },
+  {
+    "name": "circleci",
+    "url": "https://circleci.com/pricing/"
+  },
+  {
+    "name": "gitlab-ci",
+    "url": "https://docs.gitlab.com/ci/pipelines/compute_minutes/"
+  },
+  {
+    "name": "starsling",
+    "url": "https://starsling.dev/"
+  },
+  {
+    "name": "blacksmith",
+    "url": "https://www.blacksmith.sh/pricing"
+  },
+  {
+    "name": "warpbuild",
+    "url": "https://www.warpbuild.com/pricing"
+  },
+  {
+    "name": "namespace",
+    "url": "https://namespace.so/pricing"
+  },
+  {
+    "name": "depot",
+    "url": "https://depot.dev/pricing"
+  },
+  {
+    "name": "runs-on",
+    "url": "https://runs-on.com/pricing/"
+  },
+  {
+    "name": "ubicloud",
+    "url": "https://www.ubicloud.com/docs/github-actions-integration/price-performance"
+  },
+  {
+    "name": "tenki",
+    "url": "https://tenki.cloud/pricing"
   }
 ]
