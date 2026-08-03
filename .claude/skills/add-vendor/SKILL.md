@@ -14,12 +14,18 @@ actually says, and which of its machine classes corresponds to which of
 ci-cost's runner classes. Vendors don't share a vocabulary, so that second
 judgment is genuinely yours.
 
-**You must never write `references/pricing-catalog.json`.** You write a draft.
-The maintainer verifies it against the live page and transcribes it by hand.
-That human step is what keeps the catalog trustworthy while an LLM is
-involved in producing it — the cost math downstream is deterministic table
-lookup, and it stays that way because every number in the table was checked
-by a person.
+**You must never edit `references/pricing-catalog.json` directly.** You write
+a draft, then run a script that merges it and opens a pull request. The
+maintainer reviews that PR against the live pricing page and merges it, or
+doesn't.
+
+The PR is the gate. Everything downstream — every cost comparison the tool
+produces — is computed from whatever lands in that catalog, and nothing
+downstream can detect a wrong rate. So the PR body has to carry the evidence,
+not just the numbers: what line each rate came from, why each class was
+matched, and what you were unsure about. A reviewer approving a diff of bare
+figures has no way to check anything. That is why the draft's `evidence` and
+`needs_verification` fields exist, and why they are enforced.
 
 Two failure modes matter more than being fast:
 
@@ -154,13 +160,39 @@ Rules the validator enforces, so get them right the first time:
   Every class with `medium` or `low` confidence must appear as its own
   item — flagging a neighbouring class does not count.
 
-### 6. Validate and hand off
+### 6. Validate the draft
 
 ```bash
 python3 scripts/validate_vendor_draft.py references/vendor-drafts/<vendor>.json
 ```
 
-Fix anything it rejects, then show the maintainer the printed summary and
-tell them plainly: this is a draft, every number needs checking against the
-live page, and nothing has been written to the catalog. Point out which rows
-you were least sure about rather than waiting to be asked.
+Fix anything it rejects. It checks `proposed_entry` with the real catalog
+validator, so a draft that passes here cannot fail once it's in the catalog.
+
+### 7. Preview the pull request
+
+```bash
+python3 scripts/open_vendor_pr.py references/vendor-drafts/<vendor>.json --dry-run
+```
+
+This writes nothing and pushes nothing — it prints the exact PR body. Read
+it as the reviewer will: rates are listed least-confident first, unavailable
+classes get their own section, and every `needs_verification` item appears as
+a blocking note. If the body doesn't give a reviewer enough to check a rate
+without opening the vendor's page themselves, the draft's evidence is too
+thin. Go back and fix it.
+
+### 8. Open the pull request
+
+```bash
+python3 scripts/open_vendor_pr.py references/vendor-drafts/<vendor>.json
+```
+
+Creates `catalog/add-<vendor>`, commits the catalog change, pushes, and opens
+a PR via `gh`. Add `--replace` to re-snapshot a vendor already in the catalog;
+without it the script refuses rather than silently overwriting rates.
+
+Then tell the maintainer the PR is open, that nothing is merged, and which
+rows you were least confident about — rather than waiting to be asked. If any
+rate is `medium` or `low` confidence, say so in your own words too; do not
+rely on them reading the whole table.
