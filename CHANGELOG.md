@@ -243,3 +243,73 @@ here, newest first.
   - 28 new tests covering the archetype split, credit validation, the
     equivalence-map agreement rules, and the unmapped-vs-unavailable
     distinction. Suite: 211 passed, 1 skipped.
+
+## 2026-08-03 (vendor onboarding)
+
+- Added the `add-vendor` skill (`.claude/skills/add-vendor/SKILL.md`) plus
+  `scripts/validate_vendor_draft.py` and 100 tests. The skill scrapes a
+  vendor's pricing page, extracts its rate structure, and proposes an
+  equivalence map against the `github-actions` baseline — writing a draft
+  to `references/vendor-drafts/<vendor>.json`. It never writes
+  `references/pricing-catalog.json`; that stays a hand transcription.
+- `validate_vendor_draft.py` validates `proposed_entry` with the real
+  catalog validator, so a draft that passes cannot fail once transcribed.
+  It also requires source-quoted evidence for every priced class *and*
+  every class mapped to `null` — marking a class unavailable removes its
+  minutes from that vendor's total, which makes it the highest-consequence
+  claim in a draft.
+- An Opus review pass found and a fix pass resolved: `needs_verification`
+  originally matched runner-class names against free prose, so a note
+  about `macos-12-core` silently discharged the obligation for `macos`
+  (one name is a prefix of the other) and a low-confidence rate reached
+  the maintainer looking verified. Replaced with structured
+  `{runner_class, issue}` entries — no substring matching. Also added:
+  runner-class names validated against `pull_github_data`, type checks on
+  `drafted_at`/`baseline_vendor`, and evidence required for `null`
+  mappings. Test fixtures gained multiple runner classes, since a
+  single-class fixture is what hid the prefix bug.
+- Added `is_known_runner_class` to `pull_github_data.py`, matching every
+  name `runner_class_name` can return. A mistyped class in a draft is now
+  caught while it's still in front of a person, rather than surfacing much
+  later as an unmapped-class failure during a real audit.
+- **Vendor list expanded to 11.** Added gitlab-ci, starsling, blacksmith,
+  warpbuild, namespace, depot, runs-on, ubicloud, tenki. Excluded:
+  Buildkite (seat-based, out of v0), BuildJet (shutting down 2026-03-31),
+  and Cirrus CI (`cirrus-ci.org` no longer resolves in DNS).
+- Ran the skill for real against circleci, gitlab-ci and starsling. Three
+  drafts in `references/vendor-drafts/`, tracked in git deliberately — a
+  rejected draft is evidence of what was proposed and why it wasn't taken.
+  - **gitlab-ci**: 4 priced, 1 verified-unavailable. Rates are
+    `cost_factor x $0.01`, both inputs sourced. `windows-arm64` is `null` —
+    GitLab's cost-factor table enumerates every hosted runner it offers and
+    has no Windows Arm64 at any size. Windows and macOS are Beta, so both
+    are medium confidence. Sized Linux classes deliberately unmapped: the
+    factors exist but the page gives no vCPU counts, so there is no sourced
+    basis for matching them to GitHub's `-4-core` labels.
+  - **starsling**: 6 priced, 4 verified-unavailable. Linux/Ubuntu only, so
+    macOS and both Windows classes are `null` at high confidence.
+    `linux-x64-default` is high confidence because the table's GitHub
+    column reads $0.006/min, exactly matching ci-cost's existing
+    github-actions rate — independent corroboration of the row alignment.
+    `linux-arm64: null` is inferred rather than stated, and flagged as such.
+  - **circleci**: 1 priced, low confidence, and **blocked**. Its pricing
+    page carries no credits-per-minute table at all — only per-plan
+    availability — so the single rate comes from an FAQ example naming
+    "Linux Medium", which is not a resource-class name the page uses
+    elsewhere. Separately, CircleCI charges 25,000 credits/month per active
+    user beyond 5, drawing on the same credit pool as compute. That makes
+    it a usage/seat hybrid, which the `credit_based` archetype cannot model
+    and which sits against the decision to keep per-seat vendors out of v0.
+    Needs a scope decision before it can go in the catalog.
+- Two scrape limitations worth recording, both hit by Firecrawl *and* by an
+  independent fetch: Starsling's rate table ends in a "Show 4 larger
+  runners" control that neither tool can click, and no page states whether
+  Starsling offers Arm. Resolving either needs a browser that can interact
+  with the page.
+- `pricing_vendors.json` allows one URL per vendor, but GitLab's pricing
+  genuinely spans two pages — cost factors in the docs, dollars on the
+  marketing site. Worked around by scraping the second URL separately; a
+  temporary `gitlab-ci-compute-price` pseudo-vendor was used and then
+  removed, since leaving it would let the skill mint a bogus catalog vendor
+  by that name. If multi-page pricing is common, the schema should take a
+  list of URLs per vendor.
