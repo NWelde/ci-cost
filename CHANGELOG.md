@@ -243,6 +243,7 @@ here, newest first.
   - 28 new tests covering the archetype split, credit validation, the
     equivalence-map agreement rules, and the unmapped-vs-unavailable
     distinction. Suite: 211 passed, 1 skipped.
+<<<<<<< HEAD
 
 ## 2026-08-03 (vendor onboarding)
 
@@ -313,3 +314,37 @@ here, newest first.
   removed, since leaving it would let the skill mint a bogus catalog vendor
   by that name. If multi-page pricing is common, the schema should take a
   list of URLs per vendor.
+=======
+- Added `scripts/replay_cross_vendor_cost.py`: one pure function per
+  archetype over `(usage_profile, vendor_entry)`, no network access and no
+  LLM, so a pinned catalog version plus a usage profile always produce the
+  same numbers. `replay_per_minute_by_runner_class` handles the
+  dollars-per-minute models; `replay_credit_based` multiplies minutes by
+  credits/minute by $/credit and keeps the credit subtotal in the result,
+  since credits are how the vendor's own invoice reads.
+  `replay_usage_for_all_vendors` prices every catalog vendor from the one
+  measured profile and sorts cheapest first, so the comparison varies only
+  by pricing model and never by workload.
+- `VendorCostResult` carries `excluded_line_items` alongside the total
+  rather than as a footnote, plus an `is_like_for_like` flag. A vendor that
+  cannot run part of the workload otherwise sorts to the top on a partial
+  total and reads as the cheap option — the flag is what stops a caller
+  presenting a partial total as a comparison.
+- `split_usage_by_vendor_availability` partitions measured usage three
+  ways: priced, verified-unavailable (excluded and disclosed), and unmapped
+  (raises `UnmappedRunnerClassError`). The last two are deliberately not
+  the same case.
+- Noted while writing the tests: sized runner class names are generated
+  from core count by `runner_class_name`, so `linux-x64-64-core` and the
+  like can never be enumerated in a catalog ahead of time. An equivalence
+  map is therefore always partial by design, and the fail-loudly path is
+  the mechanism that tells the maintainer which entry to add. Covered by
+  `test_unmapped_class_raises_when_vendor_has_no_equivalence_map`.
+- Reconciled `design.md` with the shipped decisions: Buildkite marked
+  deferred in the archetype table, v0 coverage now lists Starsling instead,
+  the pricing-catalog schema question closed out, and a paragraph added
+  distinguishing LLM-at-catalog-authoring-time from the LLM-free
+  cost-computation path. Added the Starsling self-interest disclosure as an
+  open question.
+- Suite: 234 passed, 1 skipped.
+>>>>>>> cross-vendor-replay-engine
