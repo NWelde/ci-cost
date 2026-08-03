@@ -217,3 +217,29 @@ here, newest first.
 - Noted, undecided: whether the report should disclose that Starsling
   authors the sibling `ci-speedup`/`ci-score` tools when Starsling appears
   in a comparison it produces.
+- **Implemented catalog schema v2** in `scripts/load_pricing_catalog.py`:
+  - `rates` is no longer a field every vendor must carry. Which field
+    holds the per-class rates now depends on the archetype
+    (`RATE_FIELD_BY_PRICING_MODEL`): `rates` for the dollars-per-minute
+    archetypes, `credits_per_minute` plus a positive `usd_per_credit` for
+    `credit_based`. A missing rate table is now reported by an
+    archetype-specific error naming the pricing model, rather than by the
+    generic missing-required-fields check.
+  - `get_vendor_rate_table` now refuses any vendor not priced in dollars
+    per minute instead of returning whatever sits in `rates`. Previously
+    it would have handed a credit-based vendor's credit counts to a caller
+    expecting dollars — CircleCI's ~10 credits/min read as $10/min,
+    overstating cost by three orders of magnitude. Added
+    `get_vendor_entry` as the shared, typed lookup underneath it.
+  - Added optional `runner_class_equivalents`, recording which of the
+    vendor's own native classes each runner class was priced against.
+    Validation requires it to agree with the rate table in both
+    directions: a mapped class with no price, or a priced class missing
+    from the map, both raise. `github-actions` omits the field entirely,
+    being the baseline vocabulary.
+  - Added `get_unavailable_runner_classes`, returning only the explicit
+    nulls. A class absent from the map is deliberately not returned — it
+    is unmapped, not unavailable, and must fail loudly at replay time.
+  - 28 new tests covering the archetype split, credit validation, the
+    equivalence-map agreement rules, and the unmapped-vs-unavailable
+    distinction. Suite: 211 passed, 1 skipped.
