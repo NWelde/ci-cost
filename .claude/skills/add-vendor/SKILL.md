@@ -1,6 +1,16 @@
 ---
 name: add-vendor
-description: Onboard a CI vendor into ci-cost's pricing catalog. Scrapes the vendor's pricing page, extracts its rate structure, and proposes how its resource classes map onto ci-cost's runner classes — emitting a draft for the maintainer to verify by hand. Use when adding a new vendor to references/pricing-catalog.json, or re-snapshotting an existing one.
+description: >-
+  Onboards one CI vendor into ci-cost's pricing catalog — scraping the
+  vendor's pricing page, extracting its rate structure, and proposing how its
+  own resource classes map onto ci-cost's runner-class vocabulary, then
+  emitting a draft and opening a pull request for the maintainer to verify.
+  Use when: (1) adding a new vendor to references/pricing-catalog.json,
+  (2) re-snapshotting a vendor whose pricing has changed, (3) resolving a
+  "no rate for runner class" failure from an audit. Do not trigger for:
+  running a cost audit — use `ci-cost`; editing rates already in the catalog
+  by hand; or per-seat vendors, which are out of scope. Maintainer tooling,
+  not part of the audit path.
 ---
 
 # add-vendor
@@ -196,3 +206,30 @@ Then tell the maintainer the PR is open, that nothing is merged, and which
 rows you were least confident about — rather than waiting to be asked. If any
 rate is `medium` or `low` confidence, say so in your own words too; do not
 rely on them reading the whole table.
+
+## What this skill must NEVER do
+
+The scannable rule list; each is detailed in the step named in parentheses.
+
+- **Edit `references/pricing-catalog.json` directly.** You write a draft and
+  open a PR; the catalog changes only through review (steps 5–8).
+- **Fill in a rate from memory.** If the scrape fails or the page renders
+  client-side and carries no prices, stop and say so. Your training data's idea
+  of a vendor's pricing is exactly the confident-wrong-number that silently
+  corrupts every report built on the catalog (step 2).
+- **Guess a class equivalence to make the table look complete.** If the vendor
+  genuinely has no equivalent, `null` is the correct and useful answer — but it
+  must be sourced, since it removes those minutes from the vendor's total
+  (steps 3, 5).
+- **Present an uncertain mapping as confident.** Mark it `medium`/`low` and name
+  it in `needs_verification`. An uncertain row costs the maintainer a minute; an
+  uncertain row that looks certain costs them the whole catalog's credibility
+  (step 5).
+- **Convert credits to dollars yourself**, or put a `rates` field on a
+  `credit_based` vendor. The catalog stores the arithmetic so it stays auditable
+  (step 4).
+- **Open the PR without reading its body as the reviewer will.** If it doesn't
+  give them enough to check a rate without opening the vendor's page, the
+  evidence is too thin — fix the draft (step 7).
+- **Accept a per-seat vendor.** `per_active_user_flat_plus_usage` is
+  deliberately not a valid pricing model; stop and tell the maintainer (step 4).

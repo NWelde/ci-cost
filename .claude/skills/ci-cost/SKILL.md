@@ -1,0 +1,130 @@
+---
+name: ci-cost
+description: >-
+  Measures what a repository's CI actually costs today and what the same
+  workload would cost on other vendors — sampling real GitHub Actions run
+  history for per-runner-class minutes, pricing it against a versioned
+  snapshotted rate catalog, and replaying the same usage through each other
+  vendor's pricing mechanics (per-minute, credit-based, self-hosted
+  estimate). Use when: (1) asked what a repo's CI costs, (2) asked whether
+  another CI vendor would be cheaper, (3) auditing or budgeting CI spend,
+  (4) re-costing after CI usage or vendor pricing changed.
+  Do not trigger for: making CI faster — use `ci-speedup`; CI best-practice
+  or posture audits — use `ci-score`; enterprise or negotiated pricing;
+  org-wide multi-repo aggregation; or estimating the effort of actually
+  migrating a CI provider.
+---
+
+# ci-cost — Cross-Vendor CI Cost Audit for GitHub Actions
+
+Measures one repository's real CI spend and replays that same measured usage
+through other vendors' pricing mechanics, producing a report that leads with
+current monthly cost and the cheapest alternative **that can actually run the
+workload**.
+
+**The scripts compute every number; you explain what they mean for this repo.**
+Those are different jobs and the boundary is not negotiable. Cost math is
+deterministic — a pinned catalog version plus a usage profile always produce
+the same figures — and it stays that way because nothing in the computation
+path is an LLM. What needs judgment is relevance: a repo with no macOS jobs
+does not need to hear that a vendor lacks macOS runners, and a repo where macOS
+is 40% of spend needs that stated first. A fixed report template gets one of
+those two cases wrong every time. That contextual read is the entire reason
+this is a skill and not a script with a print statement.
+
+## The one invariant that matters
+
+**A vendor that cannot run part of the workload must never be presentable as a
+cheaper alternative.** Such a vendor's total covers only the classes it can
+run, so it is smaller, so it sorts to the top and reads as the bargain. Example:
+Starsling has no macOS runners, so for an iOS repo it scores $20.00/mo against
+GitHub's $49.84 — while being unable to build the app at all.
+
+`is_like_for_like: false` is what marks this. Never call a vendor cheapest, or
+compare its total to another, without reading that flag first.
+
+## Phases
+
+1. **Sample the repo's real CI usage.**
+   ```bash
+   python3 scripts/pull_github_data.py <owner>/<repo> --output usage-profile.json
+   ```
+   Needs `GITHUB_TOKEN` or `GH_TOKEN`. If it fails on an unrecognized runner
+   label, that label needs adding to `classify_runner_labels` — say so and stop.
+   Do not guess which class the label belongs to.
+
+2. **Build the comparison.**
+   ```bash
+   python3 scripts/build_comparison.py usage-profile.json --output comparison.json
+   ```
+   Prices the profile against every vendor in `references/pricing-catalog.json`
+   and emits facts as JSON.
+
+3. **Read the comparison before writing anything.**
+
+   | Field | What it means |
+   |---|---|
+   | `current_vendor_monthly_cost` | measured spend today |
+   | `vendors[].total_monthly_cost` | modeled monthly cost |
+   | `vendors[].is_like_for_like` | **false = cannot run part of the workload** |
+   | `vendors[].excluded_line_items` | the classes it can't run, with minutes |
+   | `vendors[].excluded_cost_on_current_vendor` | what those minutes cost today — **absent when nothing is excluded, `null` when the current vendor has no rate for them either** |
+   | `could_not_price` | vendors that could not be priced, each with a `reason` |
+   | `usage.low_confidence` | the sample was too short to extrapolate reliably |
+
+   `vendors` is sorted by total, and **that ordering is not a ranking** — the
+   payload's own `ordering_note` says so.
+
+4. **Write the report** to `ci-cost-report.md`. Lead with measured current
+   spend, then the cheapest alternative *that can run the whole workload*, with
+   the difference in dollars per month. If nothing is cheaper, say so plainly —
+   a report that finds no saving is a result, not a failure.
+
+   Then the comparison table: vendor, modeled monthly cost, pricing-model basis,
+   plan tier assumed, catalog snapshot date.
+
+   Vendors that can't run the full workload go in their own section, never mixed
+   into the ranking. State what each can't run and what those minutes cost
+   today. If `excluded_cost_on_current_vendor` is `null`, report the excluded
+   minutes and say the cost is unavailable — do not estimate it. The honest
+   framing is "this vendor cannot run X, so its total covers only part of your
+   workload," never "this vendor is cheaper but."
+
+   Vendors in `could_not_price` get named with the reason quoted from the JSON.
+   `unmapped_runner_class` lists them in `missing_runner_classes` — name those
+   and say they need adding to the catalog. `unsupported_pricing_model` carries
+   an empty list; say the pricing model can't be modeled yet and use `detail`.
+
+5. **State the provenance.** Every report ends with `catalog_version`, the
+   snapshot dates, and the catalog's disclaimer: these are snapshotted rates,
+   verify against the vendor's current pricing page before acting. If
+   `usage.low_confidence` is true, say at the top that the sample was too short
+   to extrapolate reliably.
+
+## What this skill must NEVER do
+
+The scannable rule list; each is detailed in the phase named in parentheses.
+
+- **Produce, adjust, round, re-derive or sanity-check a figure.** Formatting
+  `58.4032` as `$58.40` is presentation and is fine. Deciding a number looks
+  wrong and changing it is not — if a figure looks impossible, say so and stop
+  (phases 3–4).
+- **Fill in a missing rate.** Vendors in `could_not_price` stay unpriced, and a
+  `null` excluded cost stays unavailable. Your training data's idea of a
+  vendor's pricing is exactly the confident-wrong-number this tool exists to
+  avoid (phase 4).
+- **Call a vendor cheapest without checking `is_like_for_like`** — or mix a
+  partial total into the ranked table, or compare a partial total to a full one
+  ("The one invariant that matters").
+- **Prescribe.** Report the cost difference; never tell anyone to migrate and
+  never frame a vendor as a recommendation. Whether an $8/month saving justifies
+  changing CI provider depends on things you cannot see (phase 4).
+- **Present the report as deterministic.** The computed table is reproducible
+  from a pinned catalog and a usage profile; your prose is not. The numbers are
+  deterministic, the report isn't (phase 5).
+- **Drop a vendor silently.** Anything unpriceable is named with its reason
+  (phase 4).
+- **Omit the provenance.** No report ships without the catalog version, snapshot
+  dates and the verify-before-acting disclaimer (phase 5).
+- **Edit `references/pricing-catalog.json`.** Rates change through the
+  `add-vendor` skill and a reviewed pull request, never from an audit run.
