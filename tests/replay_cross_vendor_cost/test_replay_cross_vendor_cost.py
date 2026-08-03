@@ -6,7 +6,7 @@ import load_pricing_catalog as lpc
 import replay_cross_vendor_cost as replay
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-REAL_CATALOG_PATH = os.path.join(REPO_ROOT, "references", "pricing-catalog.json")
+REAL_CATALOG_PATH = os.path.join(REPO_ROOT, "skills", "ci-cost", "references", "pricing-catalog.json")
 
 
 # ---------------------------------------------------------------------------
