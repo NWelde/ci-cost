@@ -59,8 +59,8 @@ Fields that change what you should say:
 | `vendors[].total_monthly_cost` | modeled monthly cost |
 | `vendors[].is_like_for_like` | **false = this vendor cannot run part of the workload** |
 | `vendors[].excluded_line_items` | the classes it can't run, with minutes |
-| `vendors[].excluded_cost_on_current_vendor` | what those minutes cost today |
-| `could_not_price` | vendors with a missing catalog rate |
+| `vendors[].excluded_cost_on_current_vendor` | what those minutes cost today; **absent when nothing is excluded, and `null` when the current vendor has no rate for those classes either** |
+| `could_not_price` | vendors that could not be priced at all, each with a `reason` |
 | `usage.low_confidence` | the sample was too short to extrapolate reliably |
 
 **`vendors` is sorted by total, and that is not a ranking.** A vendor that
@@ -80,12 +80,18 @@ plan tier assumed, catalog snapshot date.
 
 Vendors that can't run the full workload go in their own section, never mixed
 into the ranking. For each, state what it can't run and what those minutes
-cost today — `excluded_cost_on_current_vendor` gives you that figure. The
-honest framing is "this vendor cannot run X, so its total covers only part of
-your workload," not "this vendor is cheaper but."
+cost today — `excluded_cost_on_current_vendor` gives you that figure. If that
+field is `null`, the current vendor has no rate for those classes either:
+report the excluded minutes and say the cost is not available. Do not
+estimate it. The honest framing is "this vendor cannot run X, so its total
+covers only part of your workload," not "this vendor is cheaper but."
 
-Vendors in `could_not_price` get named with their missing runner classes and
-the instruction to add them to the catalog. Don't quietly drop them.
+Vendors in `could_not_price` get named, with the reason quoted from the JSON.
+`reason: "unmapped_runner_class"` lists the classes in
+`missing_runner_classes` — name them and say they need adding to the catalog.
+`reason: "unsupported_pricing_model"` has an empty `missing_runner_classes`;
+say the vendor's pricing model can't be modeled yet and use `detail` for the
+specifics. Don't quietly drop either kind.
 
 ### 5. Always state the provenance
 
