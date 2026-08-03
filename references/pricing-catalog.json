@@ -1,0 +1,22 @@
+{
+  "catalog_version": "0.1.0",
+  "disclaimer": "Rates are a snapshot, not live. Verify against each vendor's current pricing page before acting on these numbers.",
+  "vendors": {
+    "github-actions": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Team (pay-as-you-go, non-negotiated)",
+      "source_url": "https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions",
+      "snapshot_date": "2026-08-02",
+      "rates": {
+        "linux-x64-default": 0.006,
+        "linux-arm64": 0.005,
+        "windows-x64": 0.010,
+        "windows-arm64": 0.010,
+        "macos": 0.062
+      },
+      "notes": {
+        "linux-x64-default": "GitHub bills default (non-sized) Linux x64 jobs as either actions_linux_slim ($0.002/min) or actions_linux ($0.006/min); nothing in job data indicates which. This catalog assumes the higher/standard rate so cost is never understated — treat this entry as an upper bound, not a confirmed number."
+      }
+    }
+  }
+}
