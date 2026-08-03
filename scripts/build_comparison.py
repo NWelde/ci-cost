@@ -1,0 +1,184 @@
+"""Price a measured usage profile against every vendor in the catalog.
+
+Emits facts as JSON, not a report. Every dollar figure here is computed
+deterministically from a pinned catalog version and a measured usage profile,
+so the numbers are reproducible; how they get explained to a particular team
+is the `ci-cost` skill's job, not this script's.
+
+That split is deliberate. Whether a vendor's missing macOS support matters at
+all depends on whether the audited repo runs macOS jobs, and baking one
+ranking policy in here would either bury that for repos where it's critical
+or shout about it for repos where it's irrelevant. So this emits what is
+true — totals, exclusions, coverage flags, failures — and makes no claim
+about which vendor anyone should prefer.
+
+Vendors are ordered cheapest-first for stable output. That ordering is NOT a
+recommendation: a vendor that cannot run part of the workload has a smaller
+total and will sort high. `is_like_for_like` is what distinguishes them, and
+any consumer that ranks on `total_monthly_cost` alone will mislead.
+"""
+
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timezone
+
+import load_pricing_catalog as lpc
+import replay_cross_vendor_cost as replay
+
+DEFAULT_CATALOG_PATH = "references/pricing-catalog.json"
+DEFAULT_CURRENT_VENDOR = "github-actions"
+
+
+class ComparisonError(RuntimeError):
+    pass
+
+
+def price_excluded_minutes_on_current_vendor(excluded_line_items, current_vendor_result):
+    """What the classes a vendor can't run actually cost you today.
+
+    Turns "excludes 320 macOS minutes" into a dollar figure, which is the
+    only form in which the size of the gap is legible. Returns None when the
+    current vendor has no rate for those classes either, rather than
+    reporting a misleading 0.
+    """
+    if current_vendor_result is None:
+        return None
+    rate_by_class = {item["runner_class"]: item["monthly_cost"] / item["monthly_minutes"]
+                     for item in current_vendor_result.line_items
+                     if item["monthly_minutes"] > 0}
+    total = 0.0
+    for item in excluded_line_items:
+        runner_class = item["runner_class"]
+        if runner_class not in rate_by_class:
+            return None
+        total += item["monthly_minutes"] * rate_by_class[runner_class]
+    return total
+
+
+def build_vendor_record(result, current_vendor_result, current_vendor):
+    excluded = [
+        {"runner_class": item["runner_class"], "monthly_minutes": item["monthly_minutes"]}
+        for item in result.excluded_line_items
+    ]
+    record = {
+        "vendor": result.vendor,
+        "is_current_vendor": result.vendor == current_vendor,
+        "pricing_model": result.pricing_model,
+        "plan_tier": result.plan_tier,
+        "snapshot_date": result.snapshot_date,
+        "total_monthly_cost": result.total_monthly_cost,
+        "is_like_for_like": result.is_like_for_like,
+        "line_items": result.line_items,
+        "excluded_line_items": excluded,
+        "excluded_monthly_minutes": result.excluded_monthly_minutes,
+    }
+    if excluded:
+        record["excluded_cost_on_current_vendor"] = price_excluded_minutes_on_current_vendor(
+            result.excluded_line_items, current_vendor_result
+        )
+    return record
+
+
+def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VENDOR):
+    vendors = sorted(catalog["vendors"])
+    if current_vendor not in catalog["vendors"]:
+        raise ComparisonError(
+            f"Current vendor {current_vendor!r} is not in the pricing catalog. "
+            f"Known vendors: {vendors}."
+        )
+
+    # The current vendor is priced through the same replay path as everyone
+    # else, so its number can't drift from the ones it's compared against.
+    priced = {}
+    could_not_price = []
+    for vendor in vendors:
+        try:
+            priced[vendor] = replay.replay_usage_for_vendor(usage_profile, catalog, vendor)
+        except replay.UnmappedRunnerClassError as e:
+            could_not_price.append({
+                "vendor": vendor,
+                "reason": "unmapped_runner_class",
+                "missing_runner_classes": sorted(e.missing_classes),
+                "detail": str(e),
+            })
+        except replay.UnsupportedPricingModelError as e:
+            could_not_price.append({
+                "vendor": vendor,
+                "reason": "unsupported_pricing_model",
+                "missing_runner_classes": [],
+                "detail": str(e),
+            })
+
+    if current_vendor not in priced:
+        failure = next(f for f in could_not_price if f["vendor"] == current_vendor)
+        raise ComparisonError(
+            f"Could not price the current vendor {current_vendor!r}, so there is nothing to "
+            f"compare against: {failure['detail']}"
+        )
+
+    current_result = priced[current_vendor]
+    records = [
+        build_vendor_record(result, current_result, current_vendor)
+        for result in priced.values()
+    ]
+    records.sort(key=lambda r: (r["total_monthly_cost"], r["vendor"]))
+
+    return {
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "catalog_version": catalog["catalog_version"],
+        "catalog_disclaimer": catalog["disclaimer"],
+        "repo": f"{usage_profile['owner']}/{usage_profile['repo']}",
+        "current_vendor": current_vendor,
+        "current_vendor_monthly_cost": current_result.total_monthly_cost,
+        "usage": {
+            "per_class_minutes_monthly": usage_profile["per_class_minutes_monthly"],
+            "low_confidence": bool(usage_profile.get("low_confidence")),
+            "sampled_days": usage_profile.get("sampled_days"),
+            "sampled_job_count": usage_profile.get("sampled_job_count"),
+        },
+        "vendors": records,
+        "could_not_price": could_not_price,
+        "ordering_note": (
+            "vendors are ordered by total_monthly_cost for stable output, which is not a "
+            "ranking. A vendor that cannot run part of the workload has a smaller total and "
+            "will sort high — read is_like_for_like before comparing any two totals."
+        ),
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Price a usage profile against every vendor in the catalog and emit the comparison as JSON."
+    )
+    parser.add_argument("usage_profile", help="Path to a usage profile JSON file (see pull_github_data.py --output).")
+    parser.add_argument("--pricing-catalog", default=DEFAULT_CATALOG_PATH)
+    parser.add_argument("--current-vendor", default=DEFAULT_CURRENT_VENDOR)
+    parser.add_argument("--output", help="Path to write the comparison JSON to. Prints to stdout either way.")
+    args = parser.parse_args(argv)
+
+    try:
+        with open(args.usage_profile) as f:
+            usage_profile = json.load(f)
+        catalog = lpc.load_pricing_catalog(args.pricing_catalog)
+        comparison = build_comparison(usage_profile, catalog, args.current_vendor)
+    except (OSError, json.JSONDecodeError, lpc.PricingCatalogError, ComparisonError, KeyError) as e:
+        print(f"ci-cost: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    rendered = json.dumps(comparison, indent=2)
+    if args.output:
+        try:
+            output_dir = os.path.dirname(os.path.abspath(args.output))
+            os.makedirs(output_dir, exist_ok=True)
+            with open(args.output, "w") as f:
+                f.write(rendered + "\n")
+        except OSError as e:
+            print(f"ci-cost: failed to write {args.output}: {e}", file=sys.stderr)
+            sys.exit(1)
+    print(rendered)
+
+
+if __name__ == "__main__":
+    main()
