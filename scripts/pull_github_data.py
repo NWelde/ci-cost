@@ -189,6 +189,29 @@ def runner_class_name(os_name, arch, cores):
     return f"{os_name}-{arch}"
 
 
+# Every name runner_class_name can return. Kept next to it so the two can't
+# drift: sized variants are generated per core count and so can't be listed,
+# but their shape is fixed.
+KNOWN_RUNNER_CLASS_PATTERN = re.compile(
+    r"^(?:"
+    r"self-hosted"
+    r"|macos(?:-\d+-core)?"
+    r"|linux-x64-default"
+    r"|linux-arm64|windows-x64|windows-arm64"
+    r"|(?:linux|windows)-(?:x64|arm64)-\d+-core"
+    r")$"
+)
+
+
+def is_known_runner_class(runner_class):
+    """True if this is a name classify_runner_labels could actually produce.
+
+    Note 'linux-x64' is not one of them — a default (non-sized) Linux x64 job
+    is bucketed as 'linux-x64-default'.
+    """
+    return isinstance(runner_class, str) and bool(KNOWN_RUNNER_CLASS_PATTERN.match(runner_class))
+
+
 def parse_github_timestamp(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
