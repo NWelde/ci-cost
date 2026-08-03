@@ -1,0 +1,120 @@
+# ci-cost
+
+Measures what a repository's CI **actually costs**, and what the same workload
+would cost on other vendors.
+
+It samples your real GitHub Actions run history over the `gh` API, prices those
+measured minutes against a versioned rate catalog, and replays the same usage
+through each other vendor's pricing mechanics. Nothing is estimated from
+guesswork and nothing leaves your machine except the GitHub API calls for the
+repo you're auditing.
+
+## Install
+
+```bash
+npx skills add NWelde/ci-cost
+```
+
+Select your agent (Claude Code, Codex, Cursor, …) and an install scope. The
+[`skills`](https://github.com/vercel-labs/skills) CLI is fetched fresh via
+`npx`, so you always get its latest version.
+
+Then ask your agent for a CI cost audit, or invoke it directly:
+
+```
+/ci-cost
+```
+
+## Requirements
+
+- **Python 3.9+** — no packages to install. Every script is stdlib-only.
+- **An authenticated `gh`**, or a `GITHUB_TOKEN` / `GH_TOKEN` in the
+  environment. The audit reads your repo's real run history; without it there
+  are no measured minutes and therefore no cost.
+
+## What you get
+
+A report that opens with your measured monthly spend and the cheapest
+alternative **that can actually run your workload**, followed by the full
+comparison — vendor, modeled monthly cost, pricing-model basis, plan tier
+assumed, catalog snapshot date.
+
+That "can actually run your workload" qualifier is the point. Vendors differ in
+what they *offer*, not just what they charge. A Linux-only vendor priced against
+an iOS repo produces a total that excludes every macOS minute — it looks like
+the cheapest option while being unable to build the app. `ci-cost` never
+presents such a vendor as an alternative: it reports what the vendor can't run
+and what those minutes cost you today, in its own section, outside the ranking.
+
+## What it does not do
+
+- **It does not tell you to migrate.** It reports the cost difference. Whether
+  a saving justifies changing CI provider depends on things a tool can't see.
+- **It does not estimate migration effort.**
+- **It does not cover enterprise or negotiated pricing** — only public,
+  standard pay-as-you-go tiers, which are the only rates publicly knowable.
+- **It does not aggregate across repos.** One repository per audit.
+- **It does not price per-seat vendors.** A per-seat cost depends on team size,
+  which measured usage cannot observe.
+
+## About the rates
+
+Vendor pricing ships as a **frozen, versioned snapshot**
+(`skills/ci-cost/references/pricing-catalog.json`) — never fetched live at run
+time. That's deliberate: it's what makes the arithmetic reproducible. Given a
+pinned catalog version and a usage profile, the computed comparison is
+identical every time and every number traces to a catalog entry.
+
+The trade is that rates go stale. **Every report prints its catalog version and
+snapshot dates, and tells you to verify against the vendor's current pricing
+page before acting on any number.** Reinstall to pick up a newer catalog.
+
+Determinism is a claim about the math, not about the rates — and not about the
+prose. The computed table is reproducible; the wording of a report written by
+an agent is not.
+
+## Which skill do I want?
+
+| Question | Skill |
+|---|---|
+| What does my CI cost, and would another vendor be cheaper? | **ci-cost** |
+| Why is my CI slow, and what's gating my merge? | [`ci-speedup`](https://github.com/starslingdev/skills) |
+| Which CI best practices am I missing? | [`ci-score`](https://github.com/starslingdev/skills) |
+
+## Layout
+
+```
+skills/ci-cost/          the installable skill — this is what ships
+  SKILL.md
+  scripts/               stdlib-only, runnable and tested without an LLM
+  references/            the versioned pricing catalog
+
+maintainers/ci-cost/     catalog authoring; never copied into an install
+  SKILL.md               the add-vendor skill
+  scripts/               scraping, draft validation, catalog PRs
+
+tests/                   one folder per feature
+```
+
+Everything under `maintainers/` is for whoever keeps the pricing catalog
+current. It is deliberately excluded from what users install — `open_vendor_pr.py`
+opens pull requests against *this* repo, which would make no sense on yours.
+
+Adding a vendor should be a contained pull request to the catalog, not a code
+change. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for how the pieces fit and
+where an LLM is and isn't allowed, and [`CHANGELOG.md`](CHANGELOG.md) for the
+decision history.
+
+## Contributing a vendor rate
+
+Rates are hand-verified against the vendor's live pricing page before they land.
+The `add-vendor` skill scrapes a page and proposes a mapping, but it writes a
+*draft* and opens a PR carrying the source quote behind every rate — it never
+edits the catalog directly. A number reaches the catalog only after a person
+has checked it.
+
+## Development
+
+```bash
+python3 -m pytest tests/ -q
+```
