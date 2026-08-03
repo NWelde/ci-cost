@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -11,23 +12,40 @@ import pull_github_data as pgd
 # ---------------------------------------------------------------------------
 
 class TestClassifyRunnerLabels:
-    def test_plain_os_label_linux(self):
-        assert pgd.classify_runner_labels(["ubuntu-latest"]) == "linux"
+    def test_plain_os_label_linux_x64_is_the_ambiguous_default_bucket(self):
+        # GitHub bills this as either actions_linux_slim or actions_linux —
+        # not derivable from job data, so it's its own explicit bucket.
+        assert pgd.classify_runner_labels(["ubuntu-latest"]) == "linux-x64-default"
 
-    def test_plain_os_label_windows(self):
-        assert pgd.classify_runner_labels(["windows-2022"]) == "windows"
+    def test_plain_os_label_linux_x64_versioned(self):
+        assert pgd.classify_runner_labels(["ubuntu-22.04"]) == "linux-x64-default"
 
-    def test_plain_os_label_macos(self):
+    def test_plain_os_label_linux_arm64(self):
+        assert pgd.classify_runner_labels(["ubuntu-24.04-arm"]) == "linux-arm64"
+
+    def test_plain_os_label_windows_x64(self):
+        assert pgd.classify_runner_labels(["windows-2022"]) == "windows-x64"
+
+    def test_plain_os_label_windows_arm64(self):
+        assert pgd.classify_runner_labels(["windows-11-arm"]) == "windows-arm64"
+
+    def test_plain_os_label_macos_not_split_by_architecture(self):
         assert pgd.classify_runner_labels(["macos-14"]) == "macos"
 
-    def test_sized_runner_label_ubuntu(self):
-        assert pgd.classify_runner_labels(["ubuntu-latest-4-cores"]) == "ubuntu-4-core"
+    def test_sized_runner_label_ubuntu_x64(self):
+        assert pgd.classify_runner_labels(["ubuntu-latest-4-cores"]) == "linux-x64-4-core"
+
+    def test_sized_runner_label_ubuntu_arm64(self):
+        assert pgd.classify_runner_labels(["ubuntu-24.04-arm-4-cores"]) == "linux-arm64-4-core"
 
     def test_sized_runner_label_windows_singular_core(self):
         # pattern allows "core" or "cores"
-        assert pgd.classify_runner_labels(["windows-2022-8-core"]) == "windows-8-core"
+        assert pgd.classify_runner_labels(["windows-2022-8-core"]) == "windows-x64-8-core"
 
-    def test_sized_runner_label_macos_versioned(self):
+    def test_sized_runner_label_windows_arm64(self):
+        assert pgd.classify_runner_labels(["windows-11-arm-8-cores"]) == "windows-arm64-8-core"
+
+    def test_sized_runner_label_macos_versioned_not_split_by_cores_in_class_name(self):
         assert pgd.classify_runner_labels(["macos-13-4-cores"]) == "macos-4-core"
 
     def test_self_hosted_takes_priority_over_other_labels(self):
@@ -59,7 +77,7 @@ class TestClassifyRunnerLabels:
 
     def test_first_matching_label_wins_when_multiple_present(self):
         # first label in the list that's recognized should be used
-        assert pgd.classify_runner_labels(["ubuntu-latest", "windows-latest"]) == "linux"
+        assert pgd.classify_runner_labels(["ubuntu-latest", "windows-latest"]) == "linux-x64-default"
 
 
 # ---------------------------------------------------------------------------
@@ -208,16 +226,16 @@ class TestSampleUsage:
         assert profile.sampled_run_count == 2
         assert profile.sampled_job_count == 3  # skipped in-progress job not counted
 
-        assert profile.per_class_minutes_sampled["linux"] == pytest.approx(100.0)
-        assert profile.per_class_minutes_sampled["windows"] == pytest.approx(50.0)
+        assert profile.per_class_minutes_sampled["linux-x64-default"] == pytest.approx(100.0)
+        assert profile.per_class_minutes_sampled["windows-x64"] == pytest.approx(50.0)
 
         # earliest run was 10 days ago -> sampled_days ~ 10 (allow small test-runtime drift)
         assert profile.sampled_days == pytest.approx(10.0, abs=0.02)
 
         expected_linux_monthly = 100.0 / profile.sampled_days * 30.0
         expected_windows_monthly = 50.0 / profile.sampled_days * 30.0
-        assert profile.per_class_minutes_monthly["linux"] == pytest.approx(expected_linux_monthly)
-        assert profile.per_class_minutes_monthly["windows"] == pytest.approx(expected_windows_monthly)
+        assert profile.per_class_minutes_monthly["linux-x64-default"] == pytest.approx(expected_linux_monthly)
+        assert profile.per_class_minutes_monthly["windows-x64"] == pytest.approx(expected_windows_monthly)
 
     def test_skips_jobs_with_no_completed_duration_without_crashing(self, monkeypatch):
         now = datetime.now(timezone.utc)
@@ -492,3 +510,69 @@ class TestPaginate:
 
         result = pgd.fetch_all_pages_from_github_api("/some/path", list_key=None)
         assert result == items
+
+
+# ---------------------------------------------------------------------------
+# main() --output flag
+# ---------------------------------------------------------------------------
+
+class TestMainOutputFlag:
+    def _iso(self, dt):
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _mock_a_single_run_with_one_job(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=5))}]
+        jobs = [
+            {
+                "status": "completed",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "labels": ["ubuntu-latest"],
+            }
+        ]
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+    def test_output_flag_writes_valid_json_and_still_prints_to_stdout(self, tmp_path, monkeypatch, capsys):
+        self._mock_a_single_run_with_one_job(monkeypatch)
+        output_path = tmp_path / "usage-profile.json"
+
+        pgd.main(["acme/widgets", "--output", str(output_path)])
+
+        assert output_path.exists()
+        written = json.loads(output_path.read_text())
+        assert written["owner"] == "acme"
+        assert written["repo"] == "widgets"
+        assert "linux-x64-default" in written["per_class_minutes_monthly"]
+
+        captured = capsys.readouterr()
+        printed = json.loads(captured.out)
+        assert printed == written
+
+    def test_without_output_flag_no_file_written_only_stdout(self, monkeypatch, capsys):
+        self._mock_a_single_run_with_one_job(monkeypatch)
+
+        # Default behavior unchanged: the file-writing branch must not run at
+        # all when --output isn't given, so os.makedirs must never be called.
+        def fail_if_called(*args, **kwargs):
+            raise AssertionError("os.makedirs should not be called without --output")
+
+        monkeypatch.setattr(pgd.os, "makedirs", fail_if_called)
+
+        pgd.main(["acme/widgets"])
+
+        captured = capsys.readouterr()
+        printed = json.loads(captured.out)
+        assert printed["owner"] == "acme"
+        assert printed["repo"] == "widgets"
+
+    def test_output_flag_creates_missing_parent_directory(self, tmp_path, monkeypatch):
+        self._mock_a_single_run_with_one_job(monkeypatch)
+        output_path = tmp_path / "nested" / "dir" / "usage-profile.json"
+
+        pgd.main(["acme/widgets", "--output", str(output_path)])
+
+        assert output_path.exists()
+        written = json.loads(output_path.read_text())
+        assert written["owner"] == "acme"
