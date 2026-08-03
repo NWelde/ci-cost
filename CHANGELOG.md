@@ -348,3 +348,45 @@ here, newest first.
   open question.
 - Suite: 234 passed, 1 skipped.
 >>>>>>> cross-vendor-replay-engine
+
+## 2026-08-03 (catalog PRs)
+
+- **Reversed the "no PRs" and hand-transcription decisions.** Catalog
+  updates now go through a pull request the `add-vendor` skill opens
+  itself, reviewed and merged on GitHub. This supersedes two earlier
+  decisions: the 2026-08-02 entry above dropping PRs entirely (to avoid
+  conflicting with "never merge branches"), and the 2026-08-03 decision
+  that the maintainer transcribes `proposed_entry` into
+  `references/pricing-catalog.json` by hand. `CLAUDE.md` now carries a
+  narrow exception to the never-merge rule covering catalog PRs only;
+  feature branches are still never merged.
+- **What this changes about the guarantee.** The claim was previously "an
+  LLM never writes `pricing-catalog.json`", enforced by making the
+  maintainer retype each number — which forces engagement with every value.
+  The check now happens at PR review instead. That is genuinely weaker: a
+  diff can be approved at a glance in a way retyping cannot. The
+  compensation is that `open_vendor_pr.py` puts the evidence in the PR body
+  rather than only the numbers — the quoted source line behind each rate,
+  the reasoning for each class mapping, every `needs_verification` item as a
+  blocking note, and a checklist naming the non-high-confidence classes
+  explicitly. A reviewer approving a diff of bare figures could check
+  nothing; the point of the body is that approving it means approving the
+  evidence.
+- Added `scripts/open_vendor_pr.py` and `tests/open_vendor_pr/` (23 tests).
+  It re-validates the draft, merges `proposed_entry` into the catalog,
+  re-validates the merged result with the real catalog validator (a draft
+  can be individually valid and still produce an invalid catalog), then
+  branches, commits, pushes and opens the PR via `gh`.
+  - Refuses to overwrite a vendor already in the catalog unless `--replace`
+    is passed, so a re-run cannot silently replace verified rates.
+  - Never bumps `catalog_version` — what a version bump signifies is the
+    maintainer's call, and doing it automatically would misrepresent the
+    change.
+  - `--dry-run` prints the exact PR body and writes nothing, so the skill
+    can check the body is reviewable before anything is pushed.
+  - PR rows are ordered least-confident first, since the reviewer's
+    attention should land on the weakest claim rather than the first
+    alphabetically.
+- Rates are read and rewritten as JSON, so hand formatting in
+  `pricing-catalog.json` is normalized to two-space indent. Existing vendor
+  entries are otherwise untouched.
