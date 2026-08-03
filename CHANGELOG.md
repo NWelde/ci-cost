@@ -111,3 +111,51 @@ here, newest first.
   confirmed it currently pulls the real per-minute rate table
   (Linux/Windows/macOS by core count) and storage rates cleanly, no
   truncation needed for this page.
+
+## 2026-08-03
+
+- Expanded `classify_runner_labels` in `pull_github_data.py` to capture
+  architecture (x64/arm64), not just OS — matching the dimensions GitHub's
+  own scraped rate table actually bills on (`actions_linux` vs
+  `actions_linux_arm` are different rates). Also normalized sized-runner
+  class names to use `linux`/`windows` consistently instead of the raw
+  `ubuntu`/`windows` label prefix. Default (non-sized) Linux x64 jobs get
+  their own explicit `linux-x64-default` bucket, since GitHub bills that
+  as either $0.002/min or $0.006/min and nothing in job data indicates
+  which — deliberately left unresolved rather than guessed.
+- Added `scripts/compute_current_vendor_cost.py`: reads a usage-profile
+  JSON file plus a per-vendor "Verified rate table" markdown section in
+  `references/pricing-data.md`, computes current-vendor cost only (no
+  cross-vendor comparison — deferred, per design.md's non-goal). Assumes
+  the higher rate for `linux-x64-default` and states that assumption as a
+  caveat in the rendered report. Added a matching `--output` flag to
+  `pull_github_data.py` so usage profiles can be saved to a file instead
+  of only printed to stdout.
+- Built and reviewed via the sub-agent test-then-review workflow (Sonnet
+  writes tests, Opus reviews). Review found and a follow-up fix pass
+  resolved: `main()` crashing with a raw traceback on wrong-shape usage
+  profiles, `nan`/`inf`/negative rate values parsing silently instead of
+  being rejected, unguarded output-file writes, a rate table missing its
+  header separator row silently dropping the first data row instead of
+  erroring, an unrelated second markdown table getting merged into the
+  rate table, a four-hash heading accidentally matching the three-hash
+  pattern, and sub-cent line-item costs rounding to a misleading $0.00.
+  Regression tests for all of these were kept (not deleted after
+  confirming the fix, per updated preference).
+- Added `references/pricing-catalog.json`: the first real, versioned
+  pricing catalog entry (github-actions), with rates transcribed from the
+  actual Firecrawl scrape of GitHub's billing docs. Added
+  `scripts/load_pricing_catalog.py` to load and validate it (required
+  fields, string typing, allowed pricing-model archetypes, finite/
+  non-negative rates, duplicate-JSON-key rejection). Same review pass
+  found and fixed: `get_vendor_rate_table` raising a raw `KeyError`
+  instead of a typed error on an unvalidated catalog, silently-collapsed
+  duplicate JSON keys, unvalidated scalar field types (`catalog_version`,
+  `plan_tier`, `source_url`, `snapshot_date` could be `null`/wrong type
+  and still pass), a missing/unvalidated catalog-level `disclaimer`
+  field, and an unvalidated `notes` field shape. Regression tests kept.
+- **Known integration gap:** `compute_current_vendor_cost.py` still reads
+  rates from the ad-hoc `references/pricing-data.md` table, not from the
+  new `references/pricing-catalog.json`. Rewiring it to use
+  `load_pricing_catalog.py` is the next logical step before cross-vendor
+  replay becomes possible.
