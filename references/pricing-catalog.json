@@ -40,6 +40,32 @@
         "windows-x64": "GitLab lists its Windows runner as Beta. Rate may change on GA.",
         "macos": "GitLab lists its macOS runners as Beta. Rate may change on GA."
       }
+    },
+    "starsling": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Usage-based (pay-as-you-go, non-negotiated)",
+      "source_url": "https://starsling.dev/",
+      "snapshot_date": "2026-08-03",
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-x64-64-core": 0.128
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "2 vCPU / 8 GB (starsling-ubuntu-24.04)",
+        "linux-x64-4-core": "4 vCPU / 16 GB",
+        "linux-x64-8-core": "8 vCPU / 32 GB",
+        "linux-x64-16-core": "16 vCPU / 64 GB",
+        "linux-x64-32-core": "32 vCPU / 128 GB",
+        "linux-x64-64-core": "64 vCPU / 256 GB",
+        "linux-arm64": null,
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
+      }
     }
   }
 }
