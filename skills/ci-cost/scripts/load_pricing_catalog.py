@@ -1,7 +1,7 @@
 import json
 import math
 
-# references/pricing-catalog.json shape:
+# skills/ci-cost/references/pricing-catalog.json shape:
 #
 #   {
 #     "catalog_version": "0.1.0",

@@ -6,6 +6,7 @@ import sys
 from datetime import datetime, timezone
 
 import load_pricing_catalog as lpc
+import skill_paths
 
 ASSUMED_LINUX_X64_DEFAULT_RATE_NOTE = (
     "linux-x64-default is billed by GitHub as either actions_linux_slim "
@@ -21,7 +22,7 @@ class MissingRateForRunnerClassError(RuntimeError):
         super().__init__(
             f"No verified rate for runner class(es) {sorted(missing_classes)!r} "
             f"in vendor {vendor!r}'s rate table. Add them to "
-            f"references/pricing-catalog.json before computing cost."
+            f"skills/ci-cost/references/pricing-catalog.json before computing cost."
         )
         self.missing_classes = missing_classes
 
@@ -131,7 +132,7 @@ def main(argv=None):
     parser.add_argument("usage_profile", help="Path to a usage profile JSON file (see pull_github_data.py --output).")
     parser.add_argument(
         "--pricing-catalog",
-        default="references/pricing-catalog.json",
+        default=skill_paths.PRICING_CATALOG_PATH,
         help="Path to the versioned pricing catalog (see load_pricing_catalog.py).",
     )
     parser.add_argument("--vendor", default="github-actions", help="Vendor to read rates for.")
