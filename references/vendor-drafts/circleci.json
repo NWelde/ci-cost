@@ -1,0 +1,43 @@
+{
+  "vendor": "circleci",
+  "drafted_at": "2026-08-03",
+  "baseline_vendor": "github-actions",
+  "proposed_entry": {
+    "pricing_model": "credit_based",
+    "plan_tier": "Performance (pay-as-you-go, non-negotiated)",
+    "source_url": "https://circleci.com/pricing/",
+    "snapshot_date": "2026-08-03",
+    "credits_per_minute": {
+      "linux-x64-default": 10
+    },
+    "usd_per_credit": 0.0006,
+    "runner_class_equivalents": {
+      "linux-x64-default": "Linux Medium"
+    }
+  },
+  "evidence": {
+    "linux-x64-default": {
+      "source_quote": "Example: 30,000 credits at a rate of 10 credits per min (using Linux Medium) is 3,000 minutes.",
+      "reasoning": "This is the only credits-per-minute figure stated anywhere on the scraped pricing page. It appears in an FAQ example rather than in a rate table, and 'Linux Medium' is not one of the resource-class names the page's own tables use — those list '(x86) Docker / Medium', 'Linux VM / (x86) Remote Docker / Medium', and several Gen 2 / Gen 3 variants separately. Which of those families the 10 credits/min figure refers to is not stated. Mapping it to linux-x64-default because a 'medium' x86 Linux class is the closest analogue to GitHub's default ubuntu-latest runner, but the family ambiguity is unresolved.",
+      "confidence": "low"
+    }
+  },
+  "needs_verification": [
+    {
+      "runner_class": "linux-x64-default",
+      "issue": "The 10 credits/min figure comes from an FAQ example, not a rate table, and 'Linux Medium' does not match any resource-class name used elsewhere on the page. CircleCI lists (x86) Docker, (x86) Docker Gen 2, Linux VM / Remote Docker, and Gen 2 / Gen 3 variants as separate families, each with its own Medium tier. Confirm which family this rate applies to and whether the others differ."
+    },
+    {
+      "runner_class": null,
+      "issue": "The scraped page does NOT contain a credits-per-minute rate table. Its 'Resource classes' section lists only per-plan availability (Yes / dash), not rates. Every class other than the single one above is therefore unpriced and deliberately absent from this draft rather than guessed. Arm, Windows, macOS and larger x86 tiers all exist on CircleCI per those tables, so they must NOT be recorded as null/unavailable. Sourcing them needs a different page - likely the docs' resource-class reference rather than the marketing pricing page."
+    },
+    {
+      "runner_class": null,
+      "issue": "CircleCI's Performance plan is not purely usage-priced. Quoted: '5 active users included / 25,000 credits per month for each additional user.' Active users consume credits from the same pool as compute, so a real bill depends on team size, which the measured usage profile does not observe. ci-cost's credit_based archetype models only credits_per_minute, so any cost computed from this entry understates the real invoice for any team over 5 active users. Decide whether CircleCI is in scope at all given per-seat vendors were ruled out of v0."
+    },
+    {
+      "runner_class": null,
+      "issue": "usd_per_credit 0.0006 is derived arithmetic, not a directly quoted rate: $15 / 25,000 credits, from 'Performance plan users may purchase additional credits at $15 for every 25,000 credits.' The Performance plan also includes 30,000 free credits/month, which this entry ignores - so low-volume repos will be overstated."
+    }
+  ]
+}
