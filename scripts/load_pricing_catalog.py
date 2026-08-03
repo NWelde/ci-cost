@@ -23,10 +23,14 @@ import math
 # that itself — an unmatched runner class is caught downstream, at cost
 # computation time, by MissingRateForRunnerClassError.
 
+# per_active_user_flat_plus_usage (Buildkite's shape) is deliberately absent:
+# seat-based vendors are out of v0, because a per-seat cost isn't a function
+# of the sampled usage profile. Listing it here would let such a vendor pass
+# validation with no code able to compute it. Add it back alongside the
+# validation rules and replay function for it.
 ALLOWED_PRICING_MODELS = {
     "per_minute_by_runner_class",
     "credit_based",
-    "per_active_user_flat_plus_usage",
     "self_hosted_compute_estimate",
 }
 
