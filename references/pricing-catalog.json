@@ -10,12 +10,35 @@
       "rates": {
         "linux-x64-default": 0.006,
         "linux-arm64": 0.005,
-        "windows-x64": 0.010,
-        "windows-arm64": 0.010,
+        "windows-x64": 0.01,
+        "windows-arm64": 0.01,
         "macos": 0.062
       },
       "notes": {
-        "linux-x64-default": "GitHub bills default (non-sized) Linux x64 jobs as either actions_linux_slim ($0.002/min) or actions_linux ($0.006/min); nothing in job data indicates which. This catalog assumes the higher/standard rate so cost is never understated — treat this entry as an upper bound, not a confirmed number."
+        "linux-x64-default": "GitHub bills default (non-sized) Linux x64 jobs as either actions_linux_slim ($0.002/min) or actions_linux ($0.006/min); nothing in job data indicates which. This catalog assumes the higher/standard rate so cost is never understated \u2014 treat this entry as an upper bound, not a confirmed number."
+      }
+    },
+    "gitlab-ci": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "GitLab.com SaaS hosted runners, compute-minutes add-on (pay-as-you-go, non-negotiated)",
+      "source_url": "https://docs.gitlab.com/ci/pipelines/compute_minutes/",
+      "snapshot_date": "2026-08-03",
+      "rates": {
+        "linux-x64-default": 0.01,
+        "linux-arm64": 0.01,
+        "windows-x64": 0.01,
+        "macos": 0.06
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "Linux x86-64 (default) / small (cost factor 1)",
+        "linux-arm64": "Linux Arm64 / small (cost factor 1)",
+        "windows-x64": "Windows / medium (cost factor 1, Beta)",
+        "macos": "macOS M1 / medium (cost factor 6, Beta)",
+        "windows-arm64": null
+      },
+      "notes": {
+        "windows-x64": "GitLab lists its Windows runner as Beta. Rate may change on GA.",
+        "macos": "GitLab lists its macOS runners as Beta. Rate may change on GA."
       }
     }
   }
