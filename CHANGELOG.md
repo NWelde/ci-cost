@@ -159,3 +159,61 @@ here, newest first.
   new `references/pricing-catalog.json`. Rewiring it to use
   `load_pricing_catalog.py` is the next logical step before cross-vendor
   replay becomes possible.
+- **Integration gap above now closed:** `compute_current_vendor_cost.py`
+  reads rates through `load_pricing_catalog.py` instead of regex-parsing
+  a "Verified rate table" markdown section out of
+  `references/pricing-data.md`. Deleted `PricingDataParseError` and the
+  markdown-shape comment block along with it; the report now prints the
+  catalog version alongside the snapshot date, and
+  `MissingRateForRunnerClassError` points the maintainer at
+  `references/pricing-catalog.json`. Usage-profile validation also gained
+  per-class minute checks (must be finite, non-negative numbers).
+
+## 2026-08-03 (cross-vendor replay groundwork)
+
+- Started the `cross-vendor-replay` feature branch and wrote
+  `cross-vendor-replay-requirements.md`, resolving the decisions that had
+  the feature blocked at `status: deferred`.
+- **Vendor scope settled, resolving a doc conflict.** `design.md` listed
+  Buildkite (`per_active_user_flat_plus_usage`) in v0 coverage while
+  `tests/pricing_feature.md` said seat-based vendors are ignored. The
+  latter wins: a per-seat cost is not a function of the sampled usage
+  profile, so it cannot be computed without new user-supplied input.
+  First-pass vendors are github-actions (have), circleci
+  (`credit_based`), gitlab-ci, and starsling (both
+  `per_minute_by_runner_class`). `design.md` still needs updating to
+  match.
+- Removed `per_active_user_flat_plus_usage` from
+  `ALLOWED_PRICING_MODELS` in `scripts/load_pricing_catalog.py`. With no
+  v0 vendor using it and no validation rules or replay function for it,
+  leaving it accepted would let a catalog entry pass validation that
+  nothing could compute — the failure would surface late, in the replay
+  layer, instead of at load time where every other catalog problem does.
+  A comment records why it is absent and what to restore alongside it.
+  `self_hosted_compute_estimate` is equally unimplemented but stays
+  listed, since whether to build it is still an open question.
+- **LLM placement decided.** An LLM proposes cross-vendor runner-class
+  equivalences, but only at catalog-authoring time inside a
+  maintainer-invoked onboarding skill, and it never writes
+  `pricing-catalog.json` — it emits a draft for manual verification. This
+  does not weaken `design.md`'s "no LLM in the cost-computation path"
+  claim: determinism is the guarantee that a pinned catalog version plus a
+  usage profile always produce the same numbers, which says nothing about
+  how the catalog's contents were originally authored, and a human
+  verification step sits in between.
+- **Catalog schema to become archetype-dependent**, so a credit-based
+  vendor stores credits/minute and $/credit separately rather than having
+  the conversion pre-multiplied into a flat rate — keeping the arithmetic
+  auditable in the file.
+- **Unsupported vs unmapped runner classes must stay distinguishable.**
+  A vendor that genuinely cannot run a job type (no macOS machines, say)
+  gets an explicit `null` in its equivalence map, and its cost is reported
+  for the classes it does cover plus a disclosure of the excluded minutes.
+  A class simply missing from the map is an error, not an exclusion. If
+  both were represented by absence, forgetting to map a class would
+  silently drop those minutes from that vendor's total and make it look
+  cheaper than it is — the exact distortion the exclude-and-disclose
+  choice exists to prevent.
+- Noted, undecided: whether the report should disclose that Starsling
+  authors the sibling `ci-speedup`/`ci-score` tools when Starsling appears
+  in a comparison it produces.
