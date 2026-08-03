@@ -13,22 +13,35 @@ from datetime import datetime, timedelta, timezone
 API_ROOT = "https://api.github.com"
 PER_PAGE = 100
 
+OS_NAME_BY_LABEL_PREFIX = {
+    "ubuntu": "linux",
+    "windows": "windows",
+    "macos": "macos",
+}
+
+# GitHub's own billing table (references/pricing-data.md) prices Linux and
+# Windows separately by architecture (x64 vs arm64); macOS is billed at one
+# flat rate regardless of architecture or core count, so it's intentionally
+# not split here.
 RUNNER_LABEL_CLASSES = {
-    "ubuntu-latest": "linux",
-    "ubuntu-24.04": "linux",
-    "ubuntu-22.04": "linux",
-    "ubuntu-20.04": "linux",
-    "windows-latest": "windows",
-    "windows-2022": "windows",
-    "windows-2019": "windows",
-    "macos-latest": "macos",
-    "macos-15": "macos",
-    "macos-14": "macos",
-    "macos-13": "macos",
-    "macos-12": "macos",
+    "ubuntu-latest": ("linux", "x64"),
+    "ubuntu-24.04": ("linux", "x64"),
+    "ubuntu-22.04": ("linux", "x64"),
+    "ubuntu-20.04": ("linux", "x64"),
+    "ubuntu-24.04-arm": ("linux", "arm64"),
+    "ubuntu-22.04-arm": ("linux", "arm64"),
+    "windows-latest": ("windows", "x64"),
+    "windows-2022": ("windows", "x64"),
+    "windows-2019": ("windows", "x64"),
+    "windows-11-arm": ("windows", "arm64"),
+    "macos-latest": ("macos", None),
+    "macos-15": ("macos", None),
+    "macos-14": ("macos", None),
+    "macos-13": ("macos", None),
+    "macos-12": ("macos", None),
 }
 SIZED_RUNNER_PATTERN = re.compile(
-    r"^(ubuntu|windows|macos)-(?:latest|\d+(?:\.\d+)?)-(\d+)-core[s]?$"
+    r"^(ubuntu|windows|macos)-(?:latest|\d+(?:\.\d+)?)(-arm)?-(\d+)-core[s]?$"
 )
 
 MIN_RELIABLE_SAMPLE_DAYS = 1.0
@@ -150,12 +163,30 @@ def classify_runner_labels(labels):
         return "self-hosted"
     for label in labels:
         if label in RUNNER_LABEL_CLASSES:
-            return RUNNER_LABEL_CLASSES[label]
+            os_name, arch = RUNNER_LABEL_CLASSES[label]
+            return runner_class_name(os_name, arch, cores=None)
         match = SIZED_RUNNER_PATTERN.match(label)
         if match:
-            os_name, cores = match.groups()
-            return f"{os_name}-{cores}-core"
+            label_prefix, arm_flag, cores = match.groups()
+            os_name = OS_NAME_BY_LABEL_PREFIX[label_prefix]
+            arch = "arm64" if arm_flag else "x64"
+            return runner_class_name(os_name, arch, cores)
     raise UnrecognizedRunnerLabelError(labels)
+
+
+def runner_class_name(os_name, arch, cores):
+    if os_name == "macos":
+        return f"macos-{cores}-core" if cores else "macos"
+    if cores:
+        return f"{os_name}-{arch}-{cores}-core"
+    if os_name == "linux" and arch == "x64":
+        # GitHub bills default (non-sized) Linux x64 jobs as either
+        # actions_linux_slim ($0.002/min, 1-core) or actions_linux
+        # ($0.006/min, 2-core) — nothing in the job data says which one a
+        # given run actually got, so this stays its own explicit bucket
+        # rather than guessing one of the two rates.
+        return "linux-x64-default"
+    return f"{os_name}-{arch}"
 
 
 def parse_github_timestamp(value):
@@ -221,6 +252,10 @@ def main(argv=None):
     parser.add_argument("repo", help="owner/repo, e.g. octocat/hello-world")
     parser.add_argument("--window-days", type=int, default=30)
     parser.add_argument("--max-runs", type=int, default=200)
+    parser.add_argument(
+        "--output",
+        help="Path to also write the usage profile JSON to, e.g. for the cost converter to read. Prints to stdout either way.",
+    )
     args = parser.parse_args(argv)
 
     owner, repo = args.repo.split("/", 1)
@@ -231,8 +266,19 @@ def main(argv=None):
     except (GitHubApiError, UnrecognizedRunnerLabelError) as e:
         print(f"ci-cost: {e}", file=sys.stderr)
         sys.exit(1)
-    json.dump(profile.to_dict(), sys.stdout, indent=2)
-    sys.stdout.write("\n")
+
+    profile_json = json.dumps(profile.to_dict(), indent=2)
+    print(profile_json)
+
+    if args.output:
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+            with open(args.output, "w") as f:
+                f.write(profile_json)
+                f.write("\n")
+        except OSError as e:
+            print(f"ci-cost: failed to write usage profile to {args.output}: {e}", file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":
