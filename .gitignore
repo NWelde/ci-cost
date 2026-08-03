@@ -9,4 +9,4 @@ CLAUDE.md
 __pycache__/
 *.pyc
 
-references/pricing-data.md
+maintainers/ci-cost/references/pricing-data.md
