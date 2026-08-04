@@ -53,6 +53,20 @@ compare its total to another, without reading that flag first.
    label, that label needs adding to `classify_runner_labels` — say so and stop.
    Do not guess which class the label belongs to.
 
+   The command above samples the **default window: the last 30 days, capped
+   at 200 runs.** State that default when you don't override it, so the user
+   knows what they're getting. If the user names a time range or sample size
+   ("look at the last week," "just the last 50 runs," "give me a full month"),
+   pass `--window-days N` and/or `--max-runs N` instead of the defaults —
+   don't silently apply the defaults over a stated request. Two things worth
+   surfacing regardless of which values are used:
+   - `usage.low_confidence` in the output means the *earliest sampled run* was
+     under a day old, not that the window/count was too small in general — a
+     wide window on a quiet repo can still come back `low_confidence: true`.
+   - A narrower window trades accuracy for speed: fewer days of a bursty repo
+     can extrapolate to a very different monthly figure than a wider one. If
+     you narrow the window, say so in the report, not just in this command.
+
 2. **Build the comparison.**
    ```bash
    python3 scripts/build_comparison.py usage-profile.json --output comparison.json
