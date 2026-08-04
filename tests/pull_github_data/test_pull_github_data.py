@@ -79,6 +79,64 @@ class TestClassifyRunnerLabels:
         # first label in the list that's recognized should be used
         assert pgd.classify_runner_labels(["ubuntu-latest", "windows-latest"]) == "linux-x64-default"
 
+    def test_unaliased_label_still_raises_when_aliases_given(self):
+        aliases = {"some-other-label": "linux-arm64"}
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.classify_runner_labels(["ubuntu-latest-16-core-oss"], aliases=aliases)
+
+    def test_alias_resolves_a_label_the_builtin_patterns_do_not_match(self):
+        # e.g. next.js's custom "-oss" suffix on an otherwise-standard sized runner
+        aliases = {"ubuntu-latest-16-core-oss": "linux-x64-16-core"}
+        assert pgd.classify_runner_labels(["ubuntu-latest-16-core-oss"], aliases=aliases) == "linux-x64-16-core"
+
+    def test_builtin_pattern_takes_priority_over_an_alias_for_the_same_label(self):
+        # an alias should never override a label ci-cost already understands
+        aliases = {"ubuntu-latest": "macos"}
+        assert pgd.classify_runner_labels(["ubuntu-latest"], aliases=aliases) == "linux-x64-default"
+
+    def test_self_hosted_label_ignores_aliases(self):
+        aliases = {"self-hosted": "linux-x64-default"}
+        assert pgd.classify_runner_labels(["self-hosted"], aliases=aliases) == "self-hosted"
+
+    def test_no_aliases_argument_behaves_as_before(self):
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.classify_runner_labels(["some-mystery-runner"])
+
+
+# ---------------------------------------------------------------------------
+# load_runner_label_aliases
+# ---------------------------------------------------------------------------
+
+class TestLoadRunnerLabelAliases:
+    def test_missing_file_returns_empty_dict(self, tmp_path):
+        path = tmp_path / "does-not-exist.json"
+        assert pgd.load_runner_label_aliases(str(path)) == {}
+
+    def test_loads_a_valid_alias_file(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"ubuntu-latest-16-core-oss": "linux-x64-16-core"}))
+        assert pgd.load_runner_label_aliases(str(path)) == {"ubuntu-latest-16-core-oss": "linux-x64-16-core"}
+
+    def test_rejects_a_value_that_is_not_a_known_runner_class(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"my-label": "totally-made-up-class"}))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path))
+
+    def test_rejects_self_hosted_as_an_alias_target(self, tmp_path):
+        # aliasing into self-hosted would exclude a job from pricing exactly
+        # where a human confirmed it wasn't self-hosted
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"my-label": "self-hosted"}))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path))
+
+    def test_rejects_a_non_object_top_level_value(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps(["not", "an", "object"]))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path))
+
 
 # ---------------------------------------------------------------------------
 # _parse_timestamp
@@ -138,6 +196,7 @@ class TestJobDurationMinutes:
             "status": "completed",
             "started_at": "2024-01-01T00:00:00Z",
             "completed_at": "2024-01-01T00:05:30Z",
+            "runner_id": 1,
         }
         assert pgd.compute_job_duration_minutes(job) == pytest.approx(5.5)
 
@@ -146,6 +205,7 @@ class TestJobDurationMinutes:
             "status": "completed",
             "started_at": "2024-01-01T10:00:00Z",
             "completed_at": "2024-01-01T11:30:00Z",
+            "runner_id": 1,
         }
         assert pgd.compute_job_duration_minutes(job) == pytest.approx(90.0)
 
@@ -154,10 +214,63 @@ class TestJobDurationMinutes:
             "status": "completed",
             "started_at": "2024-01-01T00:00:00Z",
             "completed_at": "2024-01-01T00:00:45Z",
+            "runner_id": 1,
         }
         duration = pgd.compute_job_duration_minutes(job)
         assert duration > 0
         assert duration == pytest.approx(0.75)
+
+    def test_returns_none_for_skipped_job_with_no_runner_assigned(self):
+        # Real shape observed from the GitHub API: a job skipped by an `if:`
+        # condition still gets completed/started/completed_at timestamps a
+        # second apart, but runner_id stays null since it never ran anywhere.
+        job = {
+            "status": "completed",
+            "conclusion": "skipped",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:00:01Z",
+            "runner_id": None,
+            "runner_name": None,
+            "labels": [],
+        }
+        assert pgd.compute_job_duration_minutes(job) is None
+
+    def test_returns_none_when_runner_id_missing_entirely(self):
+        # Same guard should apply even if the key is absent rather than null.
+        job = {
+            "status": "completed",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:05:00Z",
+        }
+        assert pgd.compute_job_duration_minutes(job) is None
+
+    def test_still_counts_completed_job_with_runner_id_present(self):
+        # Guard against a fix that's too broad and starts dropping real jobs.
+        job = {
+            "status": "completed",
+            "conclusion": "success",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:10:00Z",
+            "runner_id": 12345,
+            "runner_name": "GitHub Actions 4",
+            "labels": ["ubuntu-latest"],
+        }
+        assert pgd.compute_job_duration_minutes(job) == pytest.approx(10.0)
+
+    def test_raises_when_completed_at_precedes_started_at_with_real_runner(self):
+        # A job with a runner_id (so it's treated as having actually run)
+        # must never silently subtract minutes from the total if its
+        # timestamps are inverted for some other reason — fail loudly
+        # instead of guessing.
+        job = {
+            "status": "completed",
+            "started_at": "2024-01-01T00:00:05Z",
+            "completed_at": "2024-01-01T00:00:04Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+        }
+        with pytest.raises(ValueError):
+            pgd.compute_job_duration_minutes(job)
 
 
 # ---------------------------------------------------------------------------
@@ -184,12 +297,14 @@ class TestSampleUsage:
                     "status": "completed",
                     "started_at": "2024-01-01T00:00:00Z",
                     "completed_at": "2024-01-01T01:00:00Z",  # 60 min
+                    "runner_id": 1,
                     "labels": ["ubuntu-latest"],
                 },
                 {
                     "status": "completed",
                     "started_at": "2024-01-01T00:00:00Z",
                     "completed_at": "2024-01-01T00:40:00Z",  # 40 min
+                    "runner_id": 2,
                     "labels": ["ubuntu-latest"],
                 },
                 {
@@ -197,6 +312,7 @@ class TestSampleUsage:
                     "status": "in_progress",
                     "started_at": "2024-01-01T00:00:00Z",
                     "completed_at": None,
+                    "runner_id": 3,
                     "labels": ["ubuntu-latest"],
                 },
             ],
@@ -205,6 +321,7 @@ class TestSampleUsage:
                     "status": "completed",
                     "started_at": "2024-01-01T00:00:00Z",
                     "completed_at": "2024-01-01T00:50:00Z",  # 50 min
+                    "runner_id": 4,
                     "labels": ["windows-2022"],
                 },
             ],
@@ -263,6 +380,7 @@ class TestSampleUsage:
                 "status": "completed",
                 "started_at": "2024-01-01T00:00:00Z",
                 "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
                 "labels": ["ubuntu-latest"],
             }
         ]
@@ -272,6 +390,7 @@ class TestSampleUsage:
         profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
         assert profile.sampled_days == pytest.approx(1.0, abs=0.01)
         assert profile.low_confidence is True
+        assert profile.sampled_job_count == 1
 
     def test_low_confidence_false_with_full_window_of_history(self, monkeypatch):
         now = datetime.now(timezone.utc)
@@ -281,6 +400,7 @@ class TestSampleUsage:
                 "status": "completed",
                 "started_at": "2024-01-01T00:00:00Z",
                 "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
                 "labels": ["ubuntu-latest"],
             }
         ]
@@ -289,6 +409,42 @@ class TestSampleUsage:
 
         profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
         assert profile.low_confidence is False
+        assert profile.sampled_job_count == 1
+
+    def test_skipped_job_with_empty_labels_does_not_crash_sampling(self, monkeypatch):
+        # Regression test: a skipped job (no runner ever assigned) used to
+        # reach classify_runner_labels with an empty labels list and raise
+        # UnrecognizedRunnerLabelError, aborting the whole sample.
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=1))}]
+        jobs = [
+            {
+                "status": "completed",
+                "conclusion": "skipped",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:00:01Z",
+                "runner_id": None,
+                "runner_name": None,
+                "labels": [],
+            },
+            {
+                "status": "completed",
+                "conclusion": "success",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
+                "runner_name": "GitHub Actions 1",
+                "labels": ["ubuntu-latest"],
+            },
+        ]
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+        assert profile.sampled_job_count == 1
+        assert profile.per_class_minutes_sampled == {"linux-x64-default": pytest.approx(10.0)}
 
     def test_no_runs_uses_window_days_as_sampled_days(self, monkeypatch):
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: [])
@@ -300,6 +456,33 @@ class TestSampleUsage:
         assert profile.sampled_job_count == 0
         assert profile.sampled_days == 14.0
         assert profile.per_class_minutes_sampled == {}
+
+    def test_label_aliases_resolve_a_custom_label_instead_of_raising(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=1))}]
+        jobs = [
+            {
+                "status": "completed",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
+                "labels": ["ubuntu-latest-16-core-oss"],
+            }
+        ]
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        # Without an alias, this label is unrecognized.
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+        profile = pgd.sample_ci_usage_from_github(
+            "acme",
+            "widgets",
+            window_days=30,
+            label_aliases={"ubuntu-latest-16-core-oss": "linux-x64-16-core"},
+        )
+        assert profile.per_class_minutes_sampled == {"linux-x64-16-core": pytest.approx(10.0)}
 
 
 # ---------------------------------------------------------------------------
@@ -472,7 +655,8 @@ class TestPaginate:
 
     def test_max_items_cutoff(self, monkeypatch):
         page1_items = [{"id": i} for i in range(pgd.PER_PAGE)]  # full page
-        page2_items = [{"id": i} for i in range(pgd.PER_PAGE, pgd.PER_PAGE + 50)]
+        page2_items = [{"id": i} for i in range(pgd.PER_PAGE, pgd.PER_PAGE * 2)]  # full page
+        cutoff = pgd.PER_PAGE + pgd.PER_PAGE // 2  # partway into page 2
 
         def fake_request(path, params=None):
             page = params["page"]
@@ -484,10 +668,10 @@ class TestPaginate:
 
         monkeypatch.setattr(pgd, "call_github_api", fake_request)
 
-        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key="things", max_items=120)
+        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key="things", max_items=cutoff)
 
-        assert len(result) == 120
-        assert result == (page1_items + page2_items)[:120]
+        assert len(result) == cutoff
+        assert result == (page1_items + page2_items)[:cutoff]
 
     def test_max_items_cutoff_within_first_page(self, monkeypatch):
         page1_items = [{"id": i} for i in range(pgd.PER_PAGE)]
@@ -528,6 +712,7 @@ class TestMainOutputFlag:
                 "status": "completed",
                 "started_at": "2024-01-01T00:00:00Z",
                 "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
                 "labels": ["ubuntu-latest"],
             }
         ]
