@@ -101,6 +101,15 @@ compare its total to another, without reading that flag first.
    `usage.low_confidence` is true, say at the top that the sample was too short
    to extrapolate reliably.
 
+6. **Tell the user the report was written, and where.** The report is a file,
+   not conversation output — say plainly that it went to `ci-cost-report.md`
+   and name the path. Without this the audit finishes silently and the user has
+   no reason to know a file exists, let alone to go open it. If
+   `usage.low_confidence` is true, or any vendor came back
+   `is_like_for_like: false` or unpriced, say so here too: those are the cases
+   where reading the file actually matters, and they are exactly the cases a
+   user who skips it will get wrong.
+
 ## What this skill must NEVER do
 
 The scannable rule list; each is detailed in the phase named in parentheses.
