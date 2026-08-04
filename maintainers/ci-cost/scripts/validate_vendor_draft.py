@@ -15,6 +15,19 @@ import argparse
 import json
 import sys
 
+import os
+import sys
+
+# The skill's modules are the source of truth for catalog schema and pricing
+# maths; maintainer tooling reuses them rather than keeping a second copy that
+# could drift.
+_SKILL_SCRIPTS = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
+    "skills", "ci-cost", "scripts",
+)
+if _SKILL_SCRIPTS not in sys.path:
+    sys.path.insert(0, _SKILL_SCRIPTS)
+
 import load_pricing_catalog as lpc
 import pull_github_data as pgd
 
@@ -273,14 +286,14 @@ def render_draft_summary(draft):
     lines.append("")
     lines.append(
         "This is a draft. Check every number above against the live pricing page "
-        "before copying proposed_entry into references/pricing-catalog.json."
+        "before copying proposed_entry into skills/ci-cost/references/pricing-catalog.json."
     )
     return "\n".join(lines)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Validate a drafted vendor entry produced by the add-vendor skill.")
-    parser.add_argument("draft", help="Path to a vendor draft JSON file, e.g. references/vendor-drafts/circleci.json")
+    parser.add_argument("draft", help="Path to a vendor draft JSON file, e.g. maintainers/ci-cost/references/vendor-drafts/circleci.json")
     args = parser.parse_args(argv)
 
     try:

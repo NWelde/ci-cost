@@ -20,7 +20,7 @@ class TestLoadVendorList:
 
     def test_loads_real_pricing_vendors_file(self):
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        path = os.path.join(repo_root, "scripts", "pricing_vendors.json")
+        path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         vendors = spd.load_vendor_list(path)
         assert isinstance(vendors, list)
         assert any(v["name"] == "github-actions" for v in vendors)
@@ -430,7 +430,7 @@ class TestFetchPageMarkdownViaFirecrawlErrorHandling:
 # LIVE / NETWORK TEST
 #
 # This actually calls the real Firecrawl API (https://api.firecrawl.dev/v2/scrape)
-# against the real github-actions entry in scripts/pricing_vendors.json, i.e.
+# against the real github-actions entry in maintainers/ci-cost/scripts/pricing_vendors.json, i.e.
 # GitHub's real Actions billing docs page. It requires FIRECRAWL_API_KEY to be
 # set in the environment when pytest is invoked (loaded from .env by the
 # caller, not by this test file). This is the only test in this suite that
@@ -445,7 +445,7 @@ class TestLiveFirecrawlScrapeOfGithubActionsPricingPage:
     )
     def test_scrape_vendor_against_real_github_actions_billing_page(self):
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        vendor_list_path = os.path.join(repo_root, "scripts", "pricing_vendors.json")
+        vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         vendors = spd.load_vendor_list(vendor_list_path)
         github_actions_vendor = next(v for v in vendors if v["name"] == "github-actions")
 
@@ -474,7 +474,7 @@ class TestMainEndToEnd:
         monkeypatch.setattr(spd, "fetch_page_markdown_via_firecrawl", fake_fetch_page_markdown_via_firecrawl)
 
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        vendor_list_path = os.path.join(repo_root, "scripts", "pricing_vendors.json")
+        vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         output_path = tmp_path / "pricing-data.md"
 
         spd.main(["--vendor-list", vendor_list_path, "--output", str(output_path)])
@@ -494,7 +494,7 @@ class TestMainEndToEnd:
         monkeypatch.setattr(spd, "fetch_page_markdown_via_firecrawl", fake_fetch_page_markdown_via_firecrawl)
 
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        vendor_list_path = os.path.join(repo_root, "scripts", "pricing_vendors.json")
+        vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         output_path = tmp_path / "pricing-data.md"
 
         spd.main([
@@ -508,7 +508,7 @@ class TestMainEndToEnd:
 
     def test_main_exits_nonzero_when_vendor_filter_matches_nothing(self, tmp_path, monkeypatch, capsys):
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        vendor_list_path = os.path.join(repo_root, "scripts", "pricing_vendors.json")
+        vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         output_path = tmp_path / "pricing-data.md"
 
         with pytest.raises(SystemExit) as excinfo:
@@ -525,7 +525,7 @@ class TestMainEndToEnd:
         monkeypatch.setattr(spd, "fetch_page_markdown_via_firecrawl", lambda url: "fake content")
 
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        vendor_list_path = os.path.join(repo_root, "scripts", "pricing_vendors.json")
+        vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         output_path = tmp_path / "references" / "pricing-data.md"
 
         spd.main(["--vendor-list", vendor_list_path, "--output", str(output_path)])

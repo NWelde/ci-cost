@@ -9,7 +9,7 @@ CLAUDE.md
 __pycache__/
 *.pyc
 
-references/pricing-data.md
+maintainers/ci-cost/references/pricing-data.md
 
 # Audit output. Names whichever repo was audited and its usage volume —
 # that belongs to whoever ran the audit, not in this repo's history.

@@ -5,7 +5,7 @@ description: >-
   vendor's pricing page, extracting its rate structure, and proposing how its
   own resource classes map onto ci-cost's runner-class vocabulary, then
   emitting a draft and opening a pull request for the maintainer to verify.
-  Use when: (1) adding a new vendor to references/pricing-catalog.json,
+  Use when: (1) adding a new vendor to skills/ci-cost/references/pricing-catalog.json,
   (2) re-snapshotting a vendor whose pricing has changed, (3) resolving a
   "no rate for runner class" failure from an audit. Do not trigger for:
   running a cost audit — use `ci-cost`; editing rates already in the catalog
@@ -15,7 +15,7 @@ description: >-
 
 # add-vendor
 
-Onboards one CI vendor into `references/pricing-catalog.json`.
+Onboards one CI vendor into `skills/ci-cost/references/pricing-catalog.json`.
 
 ## What this skill may and may not do
 
@@ -24,7 +24,7 @@ actually says, and which of its machine classes corresponds to which of
 ci-cost's runner classes. Vendors don't share a vocabulary, so that second
 judgment is genuinely yours.
 
-**You must never edit `references/pricing-catalog.json` directly.** You write
+**You must never edit `skills/ci-cost/references/pricing-catalog.json` directly.** You write
 a draft, then run a script that merges it and opens a pull request. The
 maintainer reviews that PR against the live pricing page and merges it, or
 doesn't.
@@ -53,7 +53,7 @@ Two failure modes matter more than being fast:
 
 ### 1. Add the vendor to the scrape list
 
-Check `scripts/pricing_vendors.json`. If the vendor isn't there, add it:
+Check `maintainers/ci-cost/scripts/pricing_vendors.json`. If the vendor isn't there, add it:
 
 ```json
 { "name": "<vendor>", "url": "<pricing page URL>" }
@@ -65,11 +65,11 @@ Names must be unique and should match the key you'll use in the catalog
 ### 2. Scrape the pricing page
 
 ```bash
-python3 scripts/scrape_pricing_data.py --vendor <vendor>
+python3 maintainers/ci-cost/scripts/scrape_pricing_data.py --vendor <vendor>
 ```
 
 This needs `FIRECRAWL_API_KEY` in the environment; the repo's `.env` has it.
-Output lands in `references/pricing-data.md` (gitignored staging, not a
+Output lands in `maintainers/ci-cost/references/pricing-data.md` (gitignored staging, not a
 source of truth).
 
 If the scrape fails, or the page turns out to be rendered client-side and
@@ -80,7 +80,7 @@ pricing is exactly the confident-wrong-number failure above.
 ### 3. Read the baseline you're mapping onto
 
 ci-cost's runner classes come from `classify_runner_labels` in
-`scripts/pull_github_data.py`, and `references/pricing-catalog.json` shows
+`skills/ci-cost/scripts/pull_github_data.py`, and `skills/ci-cost/references/pricing-catalog.json` shows
 the `github-actions` entry using them. The vocabulary is:
 
 `linux-x64-default`, `linux-arm64`, `windows-x64`, `windows-arm64`, `macos`,
@@ -114,7 +114,7 @@ enterprise or negotiated pricing.
 
 ### 5. Write the draft
 
-Write `references/vendor-drafts/<vendor>.json`:
+Write `maintainers/ci-cost/references/vendor-drafts/<vendor>.json`:
 
 ```json
 {
@@ -173,7 +173,7 @@ Rules the validator enforces, so get them right the first time:
 ### 6. Validate the draft
 
 ```bash
-python3 scripts/validate_vendor_draft.py references/vendor-drafts/<vendor>.json
+python3 maintainers/ci-cost/scripts/validate_vendor_draft.py maintainers/ci-cost/references/vendor-drafts/<vendor>.json
 ```
 
 Fix anything it rejects. It checks `proposed_entry` with the real catalog
@@ -182,7 +182,7 @@ validator, so a draft that passes here cannot fail once it's in the catalog.
 ### 7. Preview the pull request
 
 ```bash
-python3 scripts/open_vendor_pr.py references/vendor-drafts/<vendor>.json --dry-run
+python3 maintainers/ci-cost/scripts/open_vendor_pr.py maintainers/ci-cost/references/vendor-drafts/<vendor>.json --dry-run
 ```
 
 This writes nothing and pushes nothing — it prints the exact PR body. Read
@@ -195,7 +195,7 @@ thin. Go back and fix it.
 ### 8. Open the pull request
 
 ```bash
-python3 scripts/open_vendor_pr.py references/vendor-drafts/<vendor>.json
+python3 maintainers/ci-cost/scripts/open_vendor_pr.py maintainers/ci-cost/references/vendor-drafts/<vendor>.json
 ```
 
 Creates `catalog/add-<vendor>`, commits the catalog change, pushes, and opens
@@ -211,7 +211,7 @@ rely on them reading the whole table.
 
 The scannable rule list; each is detailed in the step named in parentheses.
 
-- **Edit `references/pricing-catalog.json` directly.** You write a draft and
+- **Edit `skills/ci-cost/references/pricing-catalog.json` directly.** You write a draft and
   open a PR; the catalog changes only through review (steps 5–8).
 - **Fill in a rate from memory.** If the scrape fails or the page renders
   client-side and carries no prices, stop and say so. Your training data's idea

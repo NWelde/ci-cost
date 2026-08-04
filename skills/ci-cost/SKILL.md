@@ -45,9 +45,14 @@ compare its total to another, without reading that flag first.
 
 ## Phases
 
+**Paths.** `$SKILL_DIR` below is the directory holding this `SKILL.md` — the
+scripts and the pricing catalog ship beside it. Resolve it once and reuse it;
+the audit runs with the *user's* repository as the working directory, so a
+path relative to cwd points into their project, not into the skill.
+
 1. **Sample the repo's real CI usage.**
    ```bash
-   python3 scripts/pull_github_data.py <owner>/<repo> --output usage-profile.json
+   python3 "$SKILL_DIR/scripts/pull_github_data.py" <owner>/<repo> --output usage-profile.json
    ```
    Needs `GITHUB_TOKEN` or `GH_TOKEN`. If it fails with
    `UnrecognizedRunnerLabelError`, do not guess which class the label belongs
@@ -91,9 +96,10 @@ compare its total to another, without reading that flag first.
 
 2. **Build the comparison.**
    ```bash
-   python3 scripts/build_comparison.py usage-profile.json --output comparison.json
+   python3 "$SKILL_DIR/scripts/build_comparison.py" usage-profile.json --output comparison.json
    ```
-   Prices the profile against every vendor in `references/pricing-catalog.json`
+   Prices the profile against every vendor in the skill's bundled
+   `references/pricing-catalog.json`
    and emits facts as JSON.
 
 3. **Read the comparison before writing anything.**
@@ -171,7 +177,7 @@ The scannable rule list; each is detailed in the phase named in parentheses.
   (phase 4).
 - **Omit the provenance.** No report ships without the catalog version, snapshot
   dates and the verify-before-acting disclaimer (phase 5).
-- **Edit `references/pricing-catalog.json`.** Rates change through the
+- **Edit the bundled `references/pricing-catalog.json`.** Rates change through the
   `add-vendor` skill and a reviewed pull request, never from an audit run.
 - **Write a runner-label alias without the user explicitly confirming it, or
   offer `self-hosted` as a resolvable option.** An unconfirmed guess written
