@@ -156,6 +156,25 @@ unversioned and updates by reinstall from `master`.
 
 ### Fixed
 
+- **2026-08-04** — **`per_page=100` made large job listings 502 every time.**
+  Sampling `facebook/react` failed reproducibly on one run with 183 jobs.
+  Confirmed as a GitHub-side limit, not a transient blip or a bug here:
+  against that same URL, `per_page=100` returned 502 on every attempt while
+  `per_page=30` and `per_page=50` returned 200. `PER_PAGE` dropped from
+  GitHub's documented maximum of 100 to 50. Costs one extra request per 50
+  items; the max was not usable on repos with large matrix fan-out.
+
+- **2026-08-04** — **Jobs cancelled while still queued counted queue time as
+  billable minutes.** A second instance of the skipped-job bug class, found
+  in the same `facebook/react` data: a job cancelled before starting reports
+  `runner_id: 0` — not `null` — with empty `steps`, real `labels`, and
+  `started_at`/`completed_at` spanning the whole queue wait. Because its
+  labels are populated it did not crash the way the skipped-job case did; it
+  silently added ~41 minutes of non-billable queue time per job to the usage
+  profile, which is worse — a wrong number with no signal. Common in practice,
+  since a superseded run gets auto-cancelled on every new push. The guard is
+  now a falsy check on `runner_id`, covering both `null` and `0`.
+
 - **2026-08-04** — **Skipped jobs crashed usage sampling with
   `UnrecognizedRunnerLabelError`.** Found by running `pull_github_data.py`
   against `redis/redis` and `facebook/react`: GitHub stamps `started_at`/
