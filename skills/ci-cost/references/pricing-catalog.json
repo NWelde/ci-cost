@@ -111,6 +111,43 @@
         "macos-12-core": "MacOS (M4 Pro) 12vCPU, 44GB RAM",
         "windows-arm64": null
       }
+    },
+    "ubicloud": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Premium Runners (pay-as-you-go, non-negotiated; Standard tier deprecated June 2026 and closed to new customers)",
+      "source_url": "https://www.ubicloud.com/docs/about/pricing#github-actions",
+      "snapshot_date": "2026-08-04",
+      "rates": {
+        "linux-x64-default": 0.0016,
+        "linux-x64-4-core": 0.0032,
+        "linux-x64-8-core": 0.0064,
+        "linux-x64-16-core": 0.0128,
+        "linux-x64-30-core": 0.024,
+        "linux-arm64": 0.001,
+        "linux-arm64-4-core": 0.002,
+        "linux-arm64-8-core": 0.004,
+        "linux-arm64-16-core": 0.008,
+        "linux-arm64-30-core": 0.015
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "Linux x64 Runners / 2 vCPU, 8GB (Premium) \u2014 tag ubicloud-standard-2",
+        "linux-x64-4-core": "Linux x64 Runners / 4 vCPU, 16GB (Premium)",
+        "linux-x64-8-core": "Linux x64 Runners / 8 vCPU, 32GB (Premium)",
+        "linux-x64-16-core": "Linux x64 Runners / 16 vCPU, 64GB (Premium)",
+        "linux-x64-30-core": "Linux x64 Runners / 30 vCPU, 120GB (Premium)",
+        "linux-arm64": "Linux arm64 Runners / 2 vCPU, 6GB",
+        "linux-arm64-4-core": "Linux arm64 Runners / 4 vCPU, 12GB",
+        "linux-arm64-8-core": "Linux arm64 Runners / 8 vCPU, 24GB",
+        "linux-arm64-16-core": "Linux arm64 Runners / 16 vCPU, 48GB",
+        "linux-arm64-30-core": "Linux arm64 Runners / 30 vCPU, 90GB",
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
+      },
+      "notes": {
+        "linux-x64-default": "Standard (non-Premium) runners were deprecated June 2026 and are only available to customers who already used them; all new users get Premium runners by default, so this catalog uses the Premium rate ($0.0016/min for 2 vCPU) rather than the now-legacy-only Standard rate ($0.0010/min).",
+        "linux-arm64": "The page does not explicitly name a default/unsized arm64 tag the way it names 'ubicloud-standard-2' for x64. The 2 vCPU / 6GB tier is used as the arm64 default by symmetry with the x64 table's smallest tier, not because the page states a default tag name for arm64."
+      }
     }
   }
 }
