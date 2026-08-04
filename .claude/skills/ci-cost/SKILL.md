@@ -49,9 +49,31 @@ compare its total to another, without reading that flag first.
    ```bash
    python3 scripts/pull_github_data.py <owner>/<repo> --output usage-profile.json
    ```
-   Needs `GITHUB_TOKEN` or `GH_TOKEN`. If it fails on an unrecognized runner
-   label, that label needs adding to `classify_runner_labels` — say so and stop.
-   Do not guess which class the label belongs to.
+   Needs `GITHUB_TOKEN` or `GH_TOKEN`. If it fails with
+   `UnrecognizedRunnerLabelError`, do not guess which class the label belongs
+   to yourself — but you can ask the user, since a human confirming ground
+   truth is not the same thing as the model guessing:
+
+   - Ask which known GitHub-hosted runner class the label actually maps to,
+     offering **only** the classes `is_known_runner_class` accepts (e.g.
+     `linux-x64-16-core`, `windows-arm64`, `macos-4-core`) — never offer
+     `self-hosted` as an option to resolve into. This is for custom label
+     *naming* on top of standard GitHub-hosted infra (e.g. a repo's
+     `ubuntu-latest-16-core-oss` actually being GitHub's stock 16-core Linux
+     runner), not for inventing a price for something GitHub doesn't sell.
+   - If the user confirms a mapping, write `{label: runner_class}` into
+     `references/runner-label-aliases.json` (create it if absent, merge into
+     it if present — never overwrite other entries), then re-run
+     `pull_github_data.py`. The script reads this file automatically via its
+     `--label-aliases` default and resolves the label without raising. It
+     persists, so the same repo's next audit doesn't ask again.
+   - If the user says it's genuinely self-hosted, doesn't know, or the label
+     doesn't correspond to any GitHub-hosted SKU, stop as before: say the
+     label needs adding to the catalog, and don't write an alias for it.
+
+   `references/runner-label-aliases.json` is gitignored — it's a fact about
+   whichever repo is being audited's CI naming conventions, not about
+   `ci-cost`'s own vendor pricing, so it never gets committed here.
 
    The command above samples the **default window: the last 30 days, capped
    at 200 runs.** State that default when you don't override it, so the user
@@ -151,3 +173,7 @@ The scannable rule list; each is detailed in the phase named in parentheses.
   dates and the verify-before-acting disclaimer (phase 5).
 - **Edit `references/pricing-catalog.json`.** Rates change through the
   `add-vendor` skill and a reviewed pull request, never from an audit run.
+- **Write a runner-label alias without the user explicitly confirming it, or
+  offer `self-hosted` as a resolvable option.** An unconfirmed guess written
+  to `references/runner-label-aliases.json` misprices every future audit of
+  that repo silently, since the script trusts the file (phase 1).
