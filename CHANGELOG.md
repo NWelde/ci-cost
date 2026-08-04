@@ -156,6 +156,19 @@ unversioned and updates by reinstall from `master`.
 
 ### Fixed
 
+- **2026-08-04** — **Skipped jobs crashed usage sampling with
+  `UnrecognizedRunnerLabelError`.** Found by running `pull_github_data.py`
+  against `redis/redis` and `facebook/react`: GitHub stamps `started_at`/
+  `completed_at` a second apart on a job skipped by an `if:` condition even
+  though it never ran on any runner — `runner_id` stays `null` and `labels`
+  comes back empty. `compute_job_duration_minutes` counted these as ~0-minute
+  completed jobs and handed their empty label list to `classify_runner_labels`,
+  which correctly refused to guess and aborted the whole sample. This affects
+  any repo with conditional jobs in its workflows, which is most real-world
+  CI. Fixed by treating `runner_id is None` as "never ran, zero billable
+  minutes" and skipping the job before classification, the same way an
+  in-progress or queued job is already skipped.
+
 - **2026-08-03** — **Malformed usage profiles reached a raw traceback.**
   `build_comparison.py` read `per_class_minutes_monthly`, `owner` and `repo`
   with no validation, while `compute_current_vendor_cost.validate_usage_profile`
