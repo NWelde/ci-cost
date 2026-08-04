@@ -22,7 +22,7 @@ OS_NAME_BY_LABEL_PREFIX = {
     "macos": "macos",
 }
 
-# GitHub's own billing table (references/pricing-data.md) prices Linux and
+# GitHub's own billing table (maintainers/ci-cost/references/pricing-data.md) prices Linux and
 # Windows separately by architecture (x64 vs arm64); macOS is billed at one
 # flat rate regardless of architecture or core count, so it's intentionally
 # not split here.

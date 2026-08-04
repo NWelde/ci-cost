@@ -34,6 +34,17 @@ unversioned and updates by reinstall from `master`.
   checks aliases only after the built-in patterns fail to match, so an alias
   can never override a label the script already understands correctly.
 
+- **2026-08-03** — **Packaged for distribution: `skills/ci-cost/` is the
+  installable unit, `maintainers/ci-cost/` never ships.** `npx skills add`
+  copies `skills/<name>/` wholesale, so the scripts and the pricing catalog had
+  to move inside it. Catalog-authoring tooling — the `add-vendor` skill,
+  `scrape_pricing_data.py`, `validate_vendor_draft.py`, `open_vendor_pr.py` —
+  is deliberately excluded from a user install: `open_vendor_pr.py` opens pull
+  requests against *this* repo, which would make no sense on someone else's.
+  Maintainer scripts put the skill's `scripts/` on `sys.path` rather than
+  keeping a second copy of the catalog schema that could drift. Added
+  `README.md` with install instructions and `ARCHITECTURE.md`'s layout section.
+
 - **2026-08-03** — **`ci-cost` is packaged as a skill wrapping the scripts,
   reversing a stated non-goal.** `design.md` listed agent-skill packaging under
   Non-goals and `CLAUDE.md` said not to add it unless asked. The reasoning for
@@ -244,6 +255,18 @@ unversioned and updates by reinstall from `master`.
   in-progress or queued job is already skipped — and by raising loudly
   instead of silently subtracting minutes if a job with a real runner ever
   produces a negative duration some other way.
+
+- **2026-08-03** — **The skill could not find its own pricing catalog once
+  installed.** Default paths were relative strings (`references/pricing-catalog.json`),
+  which resolve against the working directory — and an installed skill runs with
+  the *user's* repository as cwd, so the catalog was looked for inside their
+  project rather than beside the code reading it. Reproduced before the fix:
+  running `build_comparison.py` from any other directory failed with "Pricing
+  catalog file not found". `skill_paths.py` now resolves everything from
+  `__file__`, so it is correct from the repo, from an install under
+  `~/.claude/skills/`, or from anywhere else. `SKILL.md` gained a `$SKILL_DIR`
+  convention for the same reason — its commands previously assumed cwd was the
+  ci-cost checkout.
 
 - **2026-08-03** — **Malformed usage profiles reached a raw traceback.**
   `build_comparison.py` read `per_class_minutes_monthly`, `owner` and `repo`

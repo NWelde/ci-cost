@@ -24,7 +24,7 @@ class UnmappedRunnerClassError(RuntimeError):
     def __init__(self, missing_classes, vendor):
         super().__init__(
             f"Vendor {vendor!r} has no pricing entry for runner class(es) "
-            f"{sorted(missing_classes)!r}. Add them to references/pricing-catalog.json, "
+            f"{sorted(missing_classes)!r}. Add them to skills/ci-cost/references/pricing-catalog.json, "
             f"or map them to null there if {vendor!r} has no equivalent."
         )
         self.missing_classes = missing_classes

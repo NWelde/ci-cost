@@ -26,9 +26,10 @@ from datetime import datetime, timezone
 
 import compute_current_vendor_cost as current_vendor_cost
 import load_pricing_catalog as lpc
+import skill_paths
 import replay_cross_vendor_cost as replay
 
-DEFAULT_CATALOG_PATH = "references/pricing-catalog.json"
+DEFAULT_CATALOG_PATH = skill_paths.PRICING_CATALOG_PATH
 DEFAULT_CURRENT_VENDOR = "github-actions"
 
 

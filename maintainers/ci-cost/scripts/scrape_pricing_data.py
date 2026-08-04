@@ -180,7 +180,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Scrape vendor pricing pages for manual verification.")
     parser.add_argument(
         "--vendor-list",
-        default="scripts/pricing_vendors.json",
+        default="maintainers/ci-cost/scripts/pricing_vendors.json",
         help="Path to the vendor list JSON (name + url per vendor).",
     )
     parser.add_argument(
@@ -189,7 +189,7 @@ def main(argv=None):
     )
     parser.add_argument(
         "--output",
-        default="references/pricing-data.md",
+        default="maintainers/ci-cost/references/pricing-data.md",
         help="Path to write the generated markdown to.",
     )
     args = parser.parse_args(argv)
