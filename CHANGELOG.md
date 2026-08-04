@@ -116,6 +116,22 @@ unversioned and updates by reinstall from `master`.
 
 ### Changed
 
+- **2026-08-04** — **The skill now has to tell the user the report exists.**
+  Phase 6 added to `.claude/skills/ci-cost/SKILL.md`. Every earlier phase
+  described producing `ci-cost-report.md`; none said to mention it afterwards,
+  so an audit could finish having written a file the user had no reason to know
+  about. The new phase also requires surfacing `low_confidence`, any
+  `is_like_for_like: false` vendor and anything in `could_not_price` in that
+  same message — those are the findings where not opening the file leads
+  directly to a wrong conclusion. Found by running the skill end-to-end for the
+  first time.
+
+- **2026-08-04** — **`ci-cost-report.md` is gitignored.** The
+  `opt-in-full-report` feature had called it "a gitignoreable
+  `ci-cost-report.md`" since it was written, but nothing was ever added to
+  `.gitignore`, so a real audit's output — naming the audited repo and its CI
+  volume — was one `git add` away from this repo's history.
+
 - **2026-08-03** — **The determinism claim is narrowed to the math, not the
   prose.** `design.md` said the computed comparison is 100% reproducible, which
   stays true of `build_comparison.py`'s output but is not true of an LLM-written
