@@ -11,7 +11,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 API_ROOT = "https://api.github.com"
-PER_PAGE = 100
+# 100 (GitHub's documented max) reliably 502s on some large job listings —
+# observed reproducibly against facebook/react's largest runs (183 jobs).
+# 50 stayed reliable in the same test.
+PER_PAGE = 50
 
 OS_NAME_BY_LABEL_PREFIX = {
     "ubuntu": "linux",
@@ -58,6 +61,10 @@ class UnrecognizedRunnerLabelError(ValueError):
 
 
 class GitHubApiError(RuntimeError):
+    pass
+
+
+class InvalidRunnerLabelAliasError(ValueError):
     pass
 
 
@@ -158,7 +165,37 @@ def list_jobs_for_run(owner, repo, run_id):
     )
 
 
-def classify_runner_labels(labels):
+DEFAULT_RUNNER_LABEL_ALIASES_PATH = "references/runner-label-aliases.json"
+
+
+def load_runner_label_aliases(path):
+    """Load a human-confirmed label -> known-runner-class map, or {} if absent.
+
+    This file only exists to resolve custom label naming (e.g. a repo's
+    'ubuntu-latest-16-core-oss' actually being GitHub's stock 16-core Linux
+    runner) — never to invent a class classify_runner_labels doesn't already
+    know how to price. Every value is checked against is_known_runner_class
+    so a bad entry fails loudly here rather than silently mispricing later.
+    'self-hosted' is refused as a value: aliasing something into self-hosted
+    would exclude it from pricing exactly where a human confirmed it wasn't.
+    """
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        aliases = json.load(f)
+    if not isinstance(aliases, dict):
+        raise InvalidRunnerLabelAliasError(f"{path} must contain a JSON object of label -> runner class")
+    for label, runner_class in aliases.items():
+        if runner_class == "self-hosted" or not is_known_runner_class(runner_class):
+            raise InvalidRunnerLabelAliasError(
+                f"{path}: {label!r} maps to {runner_class!r}, which is not a "
+                "known GitHub-hosted runner class classify_runner_labels can price."
+            )
+    return aliases
+
+
+def classify_runner_labels(labels, aliases=None):
+    aliases = aliases or {}
     if "self-hosted" in labels:
         return "self-hosted"
     for label in labels:
@@ -171,6 +208,8 @@ def classify_runner_labels(labels):
             os_name = OS_NAME_BY_LABEL_PREFIX[label_prefix]
             arch = "arm64" if arm_flag else "x64"
             return runner_class_name(os_name, arch, cores)
+        if label in aliases:
+            return aliases[label]
     raise UnrecognizedRunnerLabelError(labels)
 
 
@@ -219,12 +258,29 @@ def parse_github_timestamp(value):
 def compute_job_duration_minutes(job):
     if job.get("status") != "completed" or not job.get("started_at") or not job.get("completed_at"):
         return None
+    # GitHub stamps started_at/completed_at even for jobs that never ran on
+    # a runner: skipped by an `if:` condition (runner_id null, timestamps
+    # sometimes inverted) or cancelled while still queued (runner_id 0,
+    # steps empty, but started_at/completed_at can span the whole queue
+    # wait — not runtime). Both report a falsy runner_id. Those jobs
+    # consumed zero billable minutes; without this check they'd either
+    # crash classify_runner_labels on an empty labels list or silently
+    # count queue time as usage.
+    if not job.get("runner_id"):
+        return None
     started = parse_github_timestamp(job["started_at"])
     completed = parse_github_timestamp(job["completed_at"])
-    return (completed - started).total_seconds() / 60.0
+    duration = (completed - started).total_seconds() / 60.0
+    if duration < 0:
+        raise ValueError(
+            f"job {job.get('id', '?')} has completed_at before started_at "
+            f"({job['started_at']} -> {job['completed_at']})"
+        )
+    return duration
 
 
-def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=200):
+def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=200, label_aliases=None):
+    label_aliases = label_aliases or {}
     since = datetime.now(timezone.utc) - timedelta(days=window_days)
     runs = list_workflow_runs(owner, repo, since=since, max_runs=max_runs)
 
@@ -241,7 +297,7 @@ def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=200):
             duration = compute_job_duration_minutes(job)
             if duration is None:
                 continue
-            runner_class = classify_runner_labels(job.get("labels") or [])
+            runner_class = classify_runner_labels(job.get("labels") or [], aliases=label_aliases)
             per_class_minutes[runner_class] += duration
             job_count += 1
 
@@ -279,12 +335,26 @@ def main(argv=None):
         "--output",
         help="Path to also write the usage profile JSON to, e.g. for the cost converter to read. Prints to stdout either way.",
     )
+    parser.add_argument(
+        "--label-aliases",
+        default=DEFAULT_RUNNER_LABEL_ALIASES_PATH,
+        help=(
+            "Path to a JSON object of custom-label -> known-runner-class overrides "
+            "(see load_runner_label_aliases). Missing file is fine — treated as no aliases."
+        ),
+    )
     args = parser.parse_args(argv)
 
     owner, repo = args.repo.split("/", 1)
     try:
+        label_aliases = load_runner_label_aliases(args.label_aliases)
+    except InvalidRunnerLabelAliasError as e:
+        print(f"ci-cost: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    try:
         profile = sample_ci_usage_from_github(
-            owner, repo, window_days=args.window_days, max_runs=args.max_runs
+            owner, repo, window_days=args.window_days, max_runs=args.max_runs, label_aliases=label_aliases
         )
     except (GitHubApiError, UnrecognizedRunnerLabelError) as e:
         print(f"ci-cost: {e}", file=sys.stderr)

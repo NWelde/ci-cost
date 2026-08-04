@@ -10,3 +10,12 @@ __pycache__/
 *.pyc
 
 references/pricing-data.md
+
+# Audit output. Names whichever repo was audited and its usage volume —
+# that belongs to whoever ran the audit, not in this repo's history.
+ci-cost-report.md
+
+# Human-confirmed custom-label -> known-runner-class overrides. A fact about
+# whichever repo is being audited's CI naming conventions, not about
+# ci-cost's own vendor pricing — same reasoning as feature-list.json.
+references/runner-label-aliases.json
