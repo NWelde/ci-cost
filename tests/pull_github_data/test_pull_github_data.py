@@ -570,7 +570,8 @@ class TestPaginate:
 
     def test_max_items_cutoff(self, monkeypatch):
         page1_items = [{"id": i} for i in range(pgd.PER_PAGE)]  # full page
-        page2_items = [{"id": i} for i in range(pgd.PER_PAGE, pgd.PER_PAGE + 50)]
+        page2_items = [{"id": i} for i in range(pgd.PER_PAGE, pgd.PER_PAGE * 2)]  # full page
+        cutoff = pgd.PER_PAGE + pgd.PER_PAGE // 2  # partway into page 2
 
         def fake_request(path, params=None):
             page = params["page"]
@@ -582,10 +583,10 @@ class TestPaginate:
 
         monkeypatch.setattr(pgd, "call_github_api", fake_request)
 
-        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key="things", max_items=120)
+        result = pgd.fetch_all_pages_from_github_api("/some/path", list_key="things", max_items=cutoff)
 
-        assert len(result) == 120
-        assert result == (page1_items + page2_items)[:120]
+        assert len(result) == cutoff
+        assert result == (page1_items + page2_items)[:cutoff]
 
     def test_max_items_cutoff_within_first_page(self, monkeypatch):
         page1_items = [{"id": i} for i in range(pgd.PER_PAGE)]
