@@ -13,6 +13,27 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-08-04** — **Custom runner-label naming can now be resolved
+  interactively instead of only failing loudly.** Prompted by hitting
+  `vercel/next.js`'s `ubuntu-latest-16-core-oss` labels — real GitHub-hosted
+  sized runners wrapped in a non-standard name `SIZED_RUNNER_PATTERN` doesn't
+  match. Scoped narrowly on purpose, per the four architecture decisions
+  confirmed before building: the script stays non-interactive
+  (`pull_github_data.py` still just raises `UnrecognizedRunnerLabelError`),
+  resolution happens in `.claude/skills/ci-cost/SKILL.md` Phase 1 by asking
+  the user which known GitHub-hosted class the label maps to, the answer
+  persists to `references/runner-label-aliases.json` (gitignored, local —
+  same reasoning as `feature-list.json`) so the same repo's next audit
+  doesn't ask again, and only classes `is_known_runner_class` already accepts
+  can be offered — `self-hosted` is never an offerable resolution, and
+  `load_runner_label_aliases` rejects it or any unknown class in the file
+  with `InvalidRunnerLabelAliasError`. This is a human confirming ground
+  truth, not the model guessing, so it doesn't relax the
+  never-guess-a-runner-class rule — it gives that rule a real escape hatch
+  instead of a permanent dead end. `classify_runner_labels(labels, aliases)`
+  checks aliases only after the built-in patterns fail to match, so an alias
+  can never override a label the script already understands correctly.
+
 - **2026-08-03** — **`ci-cost` is packaged as a skill wrapping the scripts,
   reversing a stated non-goal.** `design.md` listed agent-skill packaging under
   Non-goals and `CLAUDE.md` said not to add it unless asked. The reasoning for
@@ -116,6 +137,38 @@ unversioned and updates by reinstall from `master`.
 
 ### Changed
 
+- **2026-08-04** — **The skill now honors a user-requested sample window
+  instead of always sampling the hardcoded default.** `pull_github_data.py`
+  already accepted `--window-days`/`--max-runs`, but Phase 1 of
+  `.claude/skills/ci-cost/SKILL.md` hardcoded the bare invocation with no
+  mention of them, so a user asking for "just the last week" or "the full
+  month" had no documented path to get it — it only worked when I happened to
+  translate the request into a flag myself. Phase 1 now states the default (30
+  days / 200 runs) up front and says to override it from a stated request
+  instead of applying the default silently. Also notes `low_confidence` means
+  the earliest sampled run was under a day old, not that the window was too
+  small in general, and that narrowing the window should be disclosed in the
+  report, not just in the command. Found from the two facebook/react runs in
+  this session: a 40-run sample and a 200-run sample of the same repo, same
+  day, extrapolated to 23,702 and 55,922 monthly minutes respectively — a
+  2.4x spread from window size alone.
+
+- **2026-08-04** — **The skill now has to tell the user the report exists.**
+  Phase 6 added to `.claude/skills/ci-cost/SKILL.md`. Every earlier phase
+  described producing `ci-cost-report.md`; none said to mention it afterwards,
+  so an audit could finish having written a file the user had no reason to know
+  about. The new phase also requires surfacing `low_confidence`, any
+  `is_like_for_like: false` vendor and anything in `could_not_price` in that
+  same message — those are the findings where not opening the file leads
+  directly to a wrong conclusion. Found by running the skill end-to-end for the
+  first time.
+
+- **2026-08-04** — **`ci-cost-report.md` is gitignored.** The
+  `opt-in-full-report` feature had called it "a gitignoreable
+  `ci-cost-report.md`" since it was written, but nothing was ever added to
+  `.gitignore`, so a real audit's output — naming the audited repo and its CI
+  volume — was one `git add` away from this repo's history.
+
 - **2026-08-03** — **The determinism claim is narrowed to the math, not the
   prose.** `design.md` said the computed comparison is 100% reproducible, which
   stays true of `build_comparison.py`'s output but is not true of an LLM-written
@@ -155,6 +208,42 @@ unversioned and updates by reinstall from `master`.
   deliberately left unresolved rather than guessed.
 
 ### Fixed
+
+- **2026-08-04** — **`per_page=100` made large job listings 502 every time.**
+  Sampling `facebook/react` failed reproducibly on one run with 183 jobs.
+  Confirmed as a GitHub-side limit, not a transient blip or a bug here:
+  against that same URL, `per_page=100` returned 502 on every attempt while
+  `per_page=30` and `per_page=50` returned 200. `PER_PAGE` dropped from
+  GitHub's documented maximum of 100 to 50. Costs one extra request per 50
+  items; the max was not usable on repos with large matrix fan-out.
+
+- **2026-08-04** — **Jobs cancelled while still queued counted queue time as
+  billable minutes.** A second instance of the skipped-job bug class, found
+  in the same `facebook/react` data: a job cancelled before starting reports
+  `runner_id: 0` — not `null` — with empty `steps`, real `labels`, and
+  `started_at`/`completed_at` spanning the whole queue wait. Because its
+  labels are populated it did not crash the way the skipped-job case did; it
+  silently added ~41 minutes of non-billable queue time per job to the usage
+  profile, which is worse — a wrong number with no signal. Common in practice,
+  since a superseded run gets auto-cancelled on every new push. The guard is
+  now a falsy check on `runner_id`, covering both `null` and `0`.
+
+- **2026-08-04** — **Skipped jobs crashed usage sampling with
+  `UnrecognizedRunnerLabelError`.** Found by running `pull_github_data.py`
+  against `redis/redis` and `facebook/react`: GitHub stamps `started_at`/
+  `completed_at` on a job skipped by an `if:` condition even though it never
+  ran on any runner — `runner_id` stays `null`, `labels` comes back empty,
+  and the two timestamps can land in either order (`completed_at` one second
+  *before* `started_at` was observed in the wild). `compute_job_duration_minutes`
+  counted these as completed jobs with a spurious near-zero-or-negative
+  duration and handed their empty label list to `classify_runner_labels`,
+  which correctly refused to guess and aborted the whole sample. This affects
+  any repo with conditional jobs in its workflows, which is most real-world
+  CI. Fixed by treating `runner_id is None` as "never ran, zero billable
+  minutes" and skipping the job before classification, the same way an
+  in-progress or queued job is already skipped — and by raising loudly
+  instead of silently subtracting minutes if a job with a real runner ever
+  produces a negative duration some other way.
 
 - **2026-08-03** — **Malformed usage profiles reached a raw traceback.**
   `build_comparison.py` read `per_class_minutes_monthly`, `owner` and `repo`
