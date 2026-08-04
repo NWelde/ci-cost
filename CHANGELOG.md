@@ -116,6 +116,22 @@ unversioned and updates by reinstall from `master`.
 
 ### Changed
 
+- **2026-08-04** — **The skill now honors a user-requested sample window
+  instead of always sampling the hardcoded default.** `pull_github_data.py`
+  already accepted `--window-days`/`--max-runs`, but Phase 1 of
+  `.claude/skills/ci-cost/SKILL.md` hardcoded the bare invocation with no
+  mention of them, so a user asking for "just the last week" or "the full
+  month" had no documented path to get it — it only worked when I happened to
+  translate the request into a flag myself. Phase 1 now states the default (30
+  days / 200 runs) up front and says to override it from a stated request
+  instead of applying the default silently. Also notes `low_confidence` means
+  the earliest sampled run was under a day old, not that the window was too
+  small in general, and that narrowing the window should be disclosed in the
+  report, not just in the command. Found from the two facebook/react runs in
+  this session: a 40-run sample and a 200-run sample of the same repo, same
+  day, extrapolated to 23,702 and 55,922 monthly minutes respectively — a
+  2.4x spread from window size alone.
+
 - **2026-08-04** — **The skill now has to tell the user the report exists.**
   Phase 6 added to `.claude/skills/ci-cost/SKILL.md`. Every earlier phase
   described producing `ci-cost-report.md`; none said to mention it afterwards,
