@@ -138,6 +138,7 @@ class TestJobDurationMinutes:
             "status": "completed",
             "started_at": "2024-01-01T00:00:00Z",
             "completed_at": "2024-01-01T00:05:30Z",
+            "runner_id": 1,
         }
         assert pgd.compute_job_duration_minutes(job) == pytest.approx(5.5)
 
@@ -146,6 +147,7 @@ class TestJobDurationMinutes:
             "status": "completed",
             "started_at": "2024-01-01T10:00:00Z",
             "completed_at": "2024-01-01T11:30:00Z",
+            "runner_id": 1,
         }
         assert pgd.compute_job_duration_minutes(job) == pytest.approx(90.0)
 
@@ -154,10 +156,48 @@ class TestJobDurationMinutes:
             "status": "completed",
             "started_at": "2024-01-01T00:00:00Z",
             "completed_at": "2024-01-01T00:00:45Z",
+            "runner_id": 1,
         }
         duration = pgd.compute_job_duration_minutes(job)
         assert duration > 0
         assert duration == pytest.approx(0.75)
+
+    def test_returns_none_for_skipped_job_with_no_runner_assigned(self):
+        # Real shape observed from the GitHub API: a job skipped by an `if:`
+        # condition still gets completed/started/completed_at timestamps a
+        # second apart, but runner_id stays null since it never ran anywhere.
+        job = {
+            "status": "completed",
+            "conclusion": "skipped",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:00:01Z",
+            "runner_id": None,
+            "runner_name": None,
+            "labels": [],
+        }
+        assert pgd.compute_job_duration_minutes(job) is None
+
+    def test_returns_none_when_runner_id_missing_entirely(self):
+        # Same guard should apply even if the key is absent rather than null.
+        job = {
+            "status": "completed",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:05:00Z",
+        }
+        assert pgd.compute_job_duration_minutes(job) is None
+
+    def test_still_counts_completed_job_with_runner_id_present(self):
+        # Guard against a fix that's too broad and starts dropping real jobs.
+        job = {
+            "status": "completed",
+            "conclusion": "success",
+            "started_at": "2024-01-01T00:00:00Z",
+            "completed_at": "2024-01-01T00:10:00Z",
+            "runner_id": 12345,
+            "runner_name": "GitHub Actions 4",
+            "labels": ["ubuntu-latest"],
+        }
+        assert pgd.compute_job_duration_minutes(job) == pytest.approx(10.0)
 
 
 # ---------------------------------------------------------------------------
@@ -184,12 +224,14 @@ class TestSampleUsage:
                     "status": "completed",
                     "started_at": "2024-01-01T00:00:00Z",
                     "completed_at": "2024-01-01T01:00:00Z",  # 60 min
+                    "runner_id": 1,
                     "labels": ["ubuntu-latest"],
                 },
                 {
                     "status": "completed",
                     "started_at": "2024-01-01T00:00:00Z",
                     "completed_at": "2024-01-01T00:40:00Z",  # 40 min
+                    "runner_id": 2,
                     "labels": ["ubuntu-latest"],
                 },
                 {
@@ -197,6 +239,7 @@ class TestSampleUsage:
                     "status": "in_progress",
                     "started_at": "2024-01-01T00:00:00Z",
                     "completed_at": None,
+                    "runner_id": 3,
                     "labels": ["ubuntu-latest"],
                 },
             ],
@@ -205,6 +248,7 @@ class TestSampleUsage:
                     "status": "completed",
                     "started_at": "2024-01-01T00:00:00Z",
                     "completed_at": "2024-01-01T00:50:00Z",  # 50 min
+                    "runner_id": 4,
                     "labels": ["windows-2022"],
                 },
             ],
@@ -289,6 +333,41 @@ class TestSampleUsage:
 
         profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
         assert profile.low_confidence is False
+
+    def test_skipped_job_with_empty_labels_does_not_crash_sampling(self, monkeypatch):
+        # Regression test: a skipped job (no runner ever assigned) used to
+        # reach classify_runner_labels with an empty labels list and raise
+        # UnrecognizedRunnerLabelError, aborting the whole sample.
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=1))}]
+        jobs = [
+            {
+                "status": "completed",
+                "conclusion": "skipped",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:00:01Z",
+                "runner_id": None,
+                "runner_name": None,
+                "labels": [],
+            },
+            {
+                "status": "completed",
+                "conclusion": "success",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
+                "runner_name": "GitHub Actions 1",
+                "labels": ["ubuntu-latest"],
+            },
+        ]
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+        assert profile.sampled_job_count == 1
+        assert profile.per_class_minutes_sampled == {"linux-x64-default": pytest.approx(10.0)}
 
     def test_no_runs_uses_window_days_as_sampled_days(self, monkeypatch):
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: [])
@@ -528,6 +607,7 @@ class TestMainOutputFlag:
                 "status": "completed",
                 "started_at": "2024-01-01T00:00:00Z",
                 "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
                 "labels": ["ubuntu-latest"],
             }
         ]
