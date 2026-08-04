@@ -11,7 +11,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 API_ROOT = "https://api.github.com"
-PER_PAGE = 100
+# 100 (GitHub's documented max) reliably 502s on some large job listings —
+# observed reproducibly against facebook/react's largest runs (183 jobs).
+# 50 stayed reliable in the same test.
+PER_PAGE = 50
 
 OS_NAME_BY_LABEL_PREFIX = {
     "ubuntu": "linux",
