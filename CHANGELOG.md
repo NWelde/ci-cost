@@ -13,6 +13,27 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-08-04** — **Custom runner-label naming can now be resolved
+  interactively instead of only failing loudly.** Prompted by hitting
+  `vercel/next.js`'s `ubuntu-latest-16-core-oss` labels — real GitHub-hosted
+  sized runners wrapped in a non-standard name `SIZED_RUNNER_PATTERN` doesn't
+  match. Scoped narrowly on purpose, per the four architecture decisions
+  confirmed before building: the script stays non-interactive
+  (`pull_github_data.py` still just raises `UnrecognizedRunnerLabelError`),
+  resolution happens in `.claude/skills/ci-cost/SKILL.md` Phase 1 by asking
+  the user which known GitHub-hosted class the label maps to, the answer
+  persists to `references/runner-label-aliases.json` (gitignored, local —
+  same reasoning as `feature-list.json`) so the same repo's next audit
+  doesn't ask again, and only classes `is_known_runner_class` already accepts
+  can be offered — `self-hosted` is never an offerable resolution, and
+  `load_runner_label_aliases` rejects it or any unknown class in the file
+  with `InvalidRunnerLabelAliasError`. This is a human confirming ground
+  truth, not the model guessing, so it doesn't relax the
+  never-guess-a-runner-class rule — it gives that rule a real escape hatch
+  instead of a permanent dead end. `classify_runner_labels(labels, aliases)`
+  checks aliases only after the built-in patterns fail to match, so an alias
+  can never override a label the script already understands correctly.
+
 - **2026-08-03** — **`ci-cost` is packaged as a skill wrapping the scripts,
   reversing a stated non-goal.** `design.md` listed agent-skill packaging under
   Non-goals and `CLAUDE.md` said not to add it unless asked. The reasoning for
