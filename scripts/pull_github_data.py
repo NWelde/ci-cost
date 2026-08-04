@@ -219,13 +219,15 @@ def parse_github_timestamp(value):
 def compute_job_duration_minutes(job):
     if job.get("status") != "completed" or not job.get("started_at") or not job.get("completed_at"):
         return None
-    # GitHub stamps started_at/completed_at even for jobs that were skipped
-    # by an `if:` condition and never assigned a runner — runner_id stays
-    # null, and the two timestamps can land in either order (observed
-    # completed_at one second *before* started_at). Those jobs consumed zero
-    # billable minutes; without this check they'd be classified from an
-    # empty labels list and crash classify_runner_labels.
-    if job.get("runner_id") is None:
+    # GitHub stamps started_at/completed_at even for jobs that never ran on
+    # a runner: skipped by an `if:` condition (runner_id null, timestamps
+    # sometimes inverted) or cancelled while still queued (runner_id 0,
+    # steps empty, but started_at/completed_at can span the whole queue
+    # wait — not runtime). Both report a falsy runner_id. Those jobs
+    # consumed zero billable minutes; without this check they'd either
+    # crash classify_runner_labels on an empty labels list or silently
+    # count queue time as usage.
+    if not job.get("runner_id"):
         return None
     started = parse_github_timestamp(job["started_at"])
     completed = parse_github_timestamp(job["completed_at"])
