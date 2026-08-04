@@ -79,6 +79,64 @@ class TestClassifyRunnerLabels:
         # first label in the list that's recognized should be used
         assert pgd.classify_runner_labels(["ubuntu-latest", "windows-latest"]) == "linux-x64-default"
 
+    def test_unaliased_label_still_raises_when_aliases_given(self):
+        aliases = {"some-other-label": "linux-arm64"}
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.classify_runner_labels(["ubuntu-latest-16-core-oss"], aliases=aliases)
+
+    def test_alias_resolves_a_label_the_builtin_patterns_do_not_match(self):
+        # e.g. next.js's custom "-oss" suffix on an otherwise-standard sized runner
+        aliases = {"ubuntu-latest-16-core-oss": "linux-x64-16-core"}
+        assert pgd.classify_runner_labels(["ubuntu-latest-16-core-oss"], aliases=aliases) == "linux-x64-16-core"
+
+    def test_builtin_pattern_takes_priority_over_an_alias_for_the_same_label(self):
+        # an alias should never override a label ci-cost already understands
+        aliases = {"ubuntu-latest": "macos"}
+        assert pgd.classify_runner_labels(["ubuntu-latest"], aliases=aliases) == "linux-x64-default"
+
+    def test_self_hosted_label_ignores_aliases(self):
+        aliases = {"self-hosted": "linux-x64-default"}
+        assert pgd.classify_runner_labels(["self-hosted"], aliases=aliases) == "self-hosted"
+
+    def test_no_aliases_argument_behaves_as_before(self):
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.classify_runner_labels(["some-mystery-runner"])
+
+
+# ---------------------------------------------------------------------------
+# load_runner_label_aliases
+# ---------------------------------------------------------------------------
+
+class TestLoadRunnerLabelAliases:
+    def test_missing_file_returns_empty_dict(self, tmp_path):
+        path = tmp_path / "does-not-exist.json"
+        assert pgd.load_runner_label_aliases(str(path)) == {}
+
+    def test_loads_a_valid_alias_file(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"ubuntu-latest-16-core-oss": "linux-x64-16-core"}))
+        assert pgd.load_runner_label_aliases(str(path)) == {"ubuntu-latest-16-core-oss": "linux-x64-16-core"}
+
+    def test_rejects_a_value_that_is_not_a_known_runner_class(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"my-label": "totally-made-up-class"}))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path))
+
+    def test_rejects_self_hosted_as_an_alias_target(self, tmp_path):
+        # aliasing into self-hosted would exclude a job from pricing exactly
+        # where a human confirmed it wasn't self-hosted
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"my-label": "self-hosted"}))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path))
+
+    def test_rejects_a_non_object_top_level_value(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps(["not", "an", "object"]))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path))
+
 
 # ---------------------------------------------------------------------------
 # _parse_timestamp
@@ -398,6 +456,33 @@ class TestSampleUsage:
         assert profile.sampled_job_count == 0
         assert profile.sampled_days == 14.0
         assert profile.per_class_minutes_sampled == {}
+
+    def test_label_aliases_resolve_a_custom_label_instead_of_raising(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=1))}]
+        jobs = [
+            {
+                "status": "completed",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
+                "labels": ["ubuntu-latest-16-core-oss"],
+            }
+        ]
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        # Without an alias, this label is unrecognized.
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+        profile = pgd.sample_ci_usage_from_github(
+            "acme",
+            "widgets",
+            window_days=30,
+            label_aliases={"ubuntu-latest-16-core-oss": "linux-x64-16-core"},
+        )
+        assert profile.per_class_minutes_sampled == {"linux-x64-16-core": pytest.approx(10.0)}
 
 
 # ---------------------------------------------------------------------------
