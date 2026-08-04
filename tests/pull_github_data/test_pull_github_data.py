@@ -199,6 +199,21 @@ class TestJobDurationMinutes:
         }
         assert pgd.compute_job_duration_minutes(job) == pytest.approx(10.0)
 
+    def test_raises_when_completed_at_precedes_started_at_with_real_runner(self):
+        # A job with a runner_id (so it's treated as having actually run)
+        # must never silently subtract minutes from the total if its
+        # timestamps are inverted for some other reason — fail loudly
+        # instead of guessing.
+        job = {
+            "status": "completed",
+            "started_at": "2024-01-01T00:00:05Z",
+            "completed_at": "2024-01-01T00:00:04Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+        }
+        with pytest.raises(ValueError):
+            pgd.compute_job_duration_minutes(job)
+
 
 # ---------------------------------------------------------------------------
 # sample_usage
@@ -307,6 +322,7 @@ class TestSampleUsage:
                 "status": "completed",
                 "started_at": "2024-01-01T00:00:00Z",
                 "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
                 "labels": ["ubuntu-latest"],
             }
         ]
@@ -316,6 +332,7 @@ class TestSampleUsage:
         profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
         assert profile.sampled_days == pytest.approx(1.0, abs=0.01)
         assert profile.low_confidence is True
+        assert profile.sampled_job_count == 1
 
     def test_low_confidence_false_with_full_window_of_history(self, monkeypatch):
         now = datetime.now(timezone.utc)
@@ -325,6 +342,7 @@ class TestSampleUsage:
                 "status": "completed",
                 "started_at": "2024-01-01T00:00:00Z",
                 "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
                 "labels": ["ubuntu-latest"],
             }
         ]
@@ -333,6 +351,7 @@ class TestSampleUsage:
 
         profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
         assert profile.low_confidence is False
+        assert profile.sampled_job_count == 1
 
     def test_skipped_job_with_empty_labels_does_not_crash_sampling(self, monkeypatch):
         # Regression test: a skipped job (no runner ever assigned) used to
