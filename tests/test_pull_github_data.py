@@ -102,6 +102,12 @@ class TestClassifyRunnerLabels:
         with pytest.raises(pgd.UnrecognizedRunnerLabelError):
             pgd.classify_runner_labels(["some-mystery-runner"])
 
+    def test_vendor_attribution_alias_resolves_to_the_pseudo_class_verbatim(self):
+        # classify_runner_labels doesn't need to know about vendor: aliases
+        # specially -- it already returns whatever the alias maps to.
+        aliases = {"blacksmith-2vcpu-ubuntu": "vendor:blacksmith"}
+        assert pgd.classify_runner_labels(["blacksmith-2vcpu-ubuntu"], aliases=aliases) == "vendor:blacksmith"
+
 
 # ---------------------------------------------------------------------------
 # load_runner_label_aliases
@@ -136,6 +142,31 @@ class TestLoadRunnerLabelAliases:
         path.write_text(json.dumps(["not", "an", "object"]))
         with pytest.raises(pgd.InvalidRunnerLabelAliasError):
             pgd.load_runner_label_aliases(str(path))
+
+    def test_accepts_a_vendor_attribution_alias_for_a_known_vendor_id(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"blacksmith-2vcpu-ubuntu": "vendor:blacksmith"}))
+        aliases = pgd.load_runner_label_aliases(str(path), known_vendor_ids={"blacksmith", "github-actions"})
+        assert aliases == {"blacksmith-2vcpu-ubuntu": "vendor:blacksmith"}
+
+    def test_rejects_a_vendor_attribution_alias_for_an_unknown_vendor_id(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"my-label": "vendor:not-a-real-vendor"}))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path), known_vendor_ids={"blacksmith", "github-actions"})
+
+    def test_rejects_a_vendor_attribution_alias_when_known_vendor_ids_not_supplied(self, tmp_path):
+        # An unvalidated vendor id would be a guess -- refuse rather than trust it.
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"my-label": "vendor:blacksmith"}))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path))
+
+    def test_rejects_a_vendor_attribution_alias_with_an_empty_vendor_id(self, tmp_path):
+        path = tmp_path / "aliases.json"
+        path.write_text(json.dumps({"my-label": "vendor:"}))
+        with pytest.raises(pgd.InvalidRunnerLabelAliasError):
+            pgd.load_runner_label_aliases(str(path), known_vendor_ids={"blacksmith"})
 
 
 # ---------------------------------------------------------------------------
@@ -719,11 +750,29 @@ class TestMainOutputFlag:
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
 
+    def _write_minimal_catalog(self, tmp_path):
+        catalog_path = tmp_path / "pricing-catalog.json"
+        catalog_path.write_text(json.dumps({
+            "catalog_version": "0.1.0",
+            "disclaimer": "test",
+            "vendors": {
+                "github-actions": {
+                    "pricing_model": "per_minute_by_runner_class",
+                    "plan_tier": "Team",
+                    "source_url": "https://example.com",
+                    "snapshot_date": "2026-08-02",
+                    "rates": {"linux-x64-default": 0.006},
+                },
+            },
+        }))
+        return str(catalog_path)
+
     def test_output_flag_writes_valid_json_and_still_prints_to_stdout(self, tmp_path, monkeypatch, capsys):
         self._mock_a_single_run_with_one_job(monkeypatch)
         output_path = tmp_path / "usage-profile.json"
+        catalog_path = self._write_minimal_catalog(tmp_path)
 
-        pgd.main(["acme/widgets", "--output", str(output_path)])
+        pgd.main(["acme/widgets", "--output", str(output_path), "--pricing-catalog", catalog_path])
 
         assert output_path.exists()
         written = json.loads(output_path.read_text())
@@ -735,8 +784,9 @@ class TestMainOutputFlag:
         printed = json.loads(captured.out)
         assert printed == written
 
-    def test_without_output_flag_no_file_written_only_stdout(self, monkeypatch, capsys):
+    def test_without_output_flag_no_file_written_only_stdout(self, tmp_path, monkeypatch, capsys):
         self._mock_a_single_run_with_one_job(monkeypatch)
+        catalog_path = self._write_minimal_catalog(tmp_path)
 
         # Default behavior unchanged: the file-writing branch must not run at
         # all when --output isn't given, so os.makedirs must never be called.
@@ -745,7 +795,7 @@ class TestMainOutputFlag:
 
         monkeypatch.setattr(pgd.os, "makedirs", fail_if_called)
 
-        pgd.main(["acme/widgets"])
+        pgd.main(["acme/widgets", "--pricing-catalog", catalog_path])
 
         captured = capsys.readouterr()
         printed = json.loads(captured.out)
@@ -755,9 +805,86 @@ class TestMainOutputFlag:
     def test_output_flag_creates_missing_parent_directory(self, tmp_path, monkeypatch):
         self._mock_a_single_run_with_one_job(monkeypatch)
         output_path = tmp_path / "nested" / "dir" / "usage-profile.json"
+        catalog_path = self._write_minimal_catalog(tmp_path)
 
-        pgd.main(["acme/widgets", "--output", str(output_path)])
+        pgd.main(["acme/widgets", "--output", str(output_path), "--pricing-catalog", catalog_path])
 
         assert output_path.exists()
         written = json.loads(output_path.read_text())
         assert written["owner"] == "acme"
+
+    def test_missing_pricing_catalog_exits_cleanly(self, tmp_path, monkeypatch, capsys):
+        # main() now always loads the pricing catalog (to validate any
+        # 'vendor:<id>' alias), even when no alias file is in play at all --
+        # a missing/invalid catalog must fail cleanly, not with a traceback.
+        self._mock_a_single_run_with_one_job(monkeypatch)
+
+        with pytest.raises(SystemExit) as excinfo:
+            pgd.main(["acme/widgets", "--pricing-catalog", str(tmp_path / "does-not-exist.json")])
+
+        assert excinfo.value.code == 1
+        captured = capsys.readouterr()
+        assert "Traceback" not in captured.err
+        assert "ci-cost:" in captured.err
+
+    def test_invalid_pricing_catalog_json_exits_cleanly(self, tmp_path, monkeypatch, capsys):
+        self._mock_a_single_run_with_one_job(monkeypatch)
+        catalog_path = tmp_path / "pricing-catalog.json"
+        catalog_path.write_text("{ not valid json")
+
+        with pytest.raises(SystemExit) as excinfo:
+            pgd.main(["acme/widgets", "--pricing-catalog", str(catalog_path)])
+
+        assert excinfo.value.code == 1
+        captured = capsys.readouterr()
+        assert "Traceback" not in captured.err
+        assert "ci-cost:" in captured.err
+
+    def test_vendor_attribution_alias_resolves_a_label_end_to_end(self, tmp_path, monkeypatch, capsys):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=5))}]
+        jobs = [
+            {
+                "status": "completed",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
+                "labels": ["blacksmith-2vcpu-ubuntu"],
+            }
+        ]
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        catalog_path = tmp_path / "pricing-catalog.json"
+        catalog_path.write_text(json.dumps({
+            "catalog_version": "0.1.0",
+            "disclaimer": "test",
+            "vendors": {
+                "github-actions": {
+                    "pricing_model": "per_minute_by_runner_class",
+                    "plan_tier": "Team",
+                    "source_url": "https://example.com",
+                    "snapshot_date": "2026-08-02",
+                    "rates": {"linux-x64-default": 0.006},
+                },
+                "blacksmith": {
+                    "pricing_model": "per_minute_by_runner_class",
+                    "plan_tier": "Team",
+                    "source_url": "https://example.com",
+                    "snapshot_date": "2026-08-02",
+                    "rates": {"linux-x64-default": 0.003},
+                },
+            },
+        }))
+        aliases_path = tmp_path / "aliases.json"
+        aliases_path.write_text(json.dumps({"blacksmith-2vcpu-ubuntu": "vendor:blacksmith"}))
+
+        pgd.main([
+            "acme/widgets",
+            "--pricing-catalog", str(catalog_path),
+            "--label-aliases", str(aliases_path),
+        ])
+
+        printed = json.loads(capsys.readouterr().out)
+        # 10 sampled minutes over a 5-day-old earliest run, extrapolated to 30 days.
+        assert printed["per_class_minutes_monthly"] == {"vendor:blacksmith": pytest.approx(60.0)}
