@@ -173,7 +173,7 @@ class TestComputeCurrentVendorCost:
         }
         rate_table = {"linux-x64-default": 0.006, "windows-x64": 0.016}
 
-        line_items, total_monthly_cost = ccvc.compute_current_vendor_cost(
+        line_items, total_monthly_cost, vendor_attributed = ccvc.compute_current_vendor_cost(
             usage_profile, rate_table, "github-actions"
         )
 
@@ -181,6 +181,7 @@ class TestComputeCurrentVendorCost:
         assert by_class["linux-x64-default"]["monthly_cost"] == pytest.approx(6.0)
         assert by_class["windows-x64"]["monthly_cost"] == pytest.approx(3.2)
         assert total_monthly_cost == pytest.approx(9.2)
+        assert vendor_attributed == []
 
     def test_line_items_sorted_by_runner_class(self):
         usage_profile = {
@@ -192,7 +193,7 @@ class TestComputeCurrentVendorCost:
         }
         rate_table = {"windows-x64": 0.016, "linux-x64-default": 0.006, "macos": 0.08}
 
-        line_items, _ = ccvc.compute_current_vendor_cost(usage_profile, rate_table, "github-actions")
+        line_items, _, _ = ccvc.compute_current_vendor_cost(usage_profile, rate_table, "github-actions")
         assert [item["runner_class"] for item in line_items] == [
             "linux-x64-default",
             "macos",
@@ -231,6 +232,49 @@ class TestComputeCurrentVendorCost:
         assert "macos-4-core" in message
         assert "pricing-catalog.json" in message
         assert "pricing-data.md" not in message
+
+
+# ---------------------------------------------------------------------------
+# split_vendor_attributed_minutes / vendor-attributed runner classes
+# ---------------------------------------------------------------------------
+
+class TestVendorAttributedMinutes:
+    def test_splits_vendor_attributed_class_out_of_priceable_minutes(self):
+        priceable, vendor_attributed = ccvc.split_vendor_attributed_minutes({
+            "linux-x64-default": 1000.0,
+            "vendor:blacksmith": 200.0,
+        })
+        assert priceable == {"linux-x64-default": 1000.0}
+        assert vendor_attributed == [
+            {"runner_class": "vendor:blacksmith", "monthly_minutes": 200.0, "attributed_vendor": "blacksmith"}
+        ]
+
+    def test_no_vendor_attributed_classes_returns_empty_list(self):
+        priceable, vendor_attributed = ccvc.split_vendor_attributed_minutes({"linux-x64-default": 1000.0})
+        assert priceable == {"linux-x64-default": 1000.0}
+        assert vendor_attributed == []
+
+    def test_vendor_attributed_class_does_not_trigger_missing_rate_error(self):
+        # Without the split, "vendor:blacksmith" would have no entry in any
+        # GitHub Actions rate table and would raise MissingRateForRunnerClassError
+        # -- the wrong failure, since nothing is missing from the catalog.
+        usage_profile = {
+            "per_class_minutes_monthly": {
+                "linux-x64-default": 1000.0,
+                "vendor:blacksmith": 200.0,
+            }
+        }
+        rate_table = {"linux-x64-default": 0.006}
+
+        line_items, total_monthly_cost, vendor_attributed = ccvc.compute_current_vendor_cost(
+            usage_profile, rate_table, "github-actions"
+        )
+
+        assert [item["runner_class"] for item in line_items] == ["linux-x64-default"]
+        assert total_monthly_cost == pytest.approx(6.0)
+        assert vendor_attributed == [
+            {"runner_class": "vendor:blacksmith", "monthly_minutes": 200.0, "attributed_vendor": "blacksmith"}
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -292,6 +336,24 @@ class TestRenderCostReport:
         assert "2026-07-15" in report
         assert "Vendor: github-actions" in report
         assert "acme/widgets" in report
+
+    def test_vendor_attributed_section_present_when_given(self):
+        report = ccvc.render_cost_report(
+            self._usage_profile(), [], 0.0, "github-actions", "2026-07-15", "0.1.0",
+            vendor_attributed=[
+                {"runner_class": "vendor:blacksmith", "monthly_minutes": 200.0, "attributed_vendor": "blacksmith"}
+            ],
+        )
+        assert "already attributed to another vendor" in report
+        assert "vendor:blacksmith" in report
+        assert "200.00" in report
+        assert "blacksmith" in report
+
+    def test_vendor_attributed_section_absent_when_not_given(self):
+        report = ccvc.render_cost_report(
+            self._usage_profile(), [], 0.0, "github-actions", "2026-07-15", "0.1.0"
+        )
+        assert "already attributed to another vendor" not in report
 
     def test_dollar_amounts_formatted_with_correct_precision(self):
         line_items = [
