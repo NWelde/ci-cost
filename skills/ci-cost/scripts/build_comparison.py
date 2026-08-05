@@ -102,13 +102,26 @@ def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VEND
             f"Known vendors: {vendors}."
         )
 
+    # Classes a human confirmed already run on a known vendor (see
+    # split_vendor_attributed_minutes) aren't priced against ANY vendor here —
+    # they belong to a vendor the audited repo is already on, not to whichever
+    # vendor is being replayed. Stripping them before replay keeps that concept
+    # out of the replay layer entirely, rather than reusing is_like_for_like
+    # (which means "this vendor specifically can't run it") for a different
+    # claim ("this usage is already attributed elsewhere").
+    priceable_minutes, vendor_attributed_usage = current_vendor_cost.split_vendor_attributed_minutes(
+        usage_profile["per_class_minutes_monthly"]
+    )
+    replay_usage_profile = dict(usage_profile)
+    replay_usage_profile["per_class_minutes_monthly"] = priceable_minutes
+
     # The current vendor is priced through the same replay path as everyone
     # else, so its number can't drift from the ones it's compared against.
     priced = {}
     could_not_price = []
     for vendor in vendors:
         try:
-            priced[vendor] = replay.replay_usage_for_vendor(usage_profile, catalog, vendor)
+            priced[vendor] = replay.replay_usage_for_vendor(replay_usage_profile, catalog, vendor)
         except replay.UnmappedRunnerClassError as e:
             could_not_price.append({
                 "vendor": vendor,
@@ -152,6 +165,7 @@ def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VEND
             "sampled_job_count": usage_profile.get("sampled_job_count"),
         },
         "vendors": records,
+        "vendor_attributed_usage": vendor_attributed_usage,
         "could_not_price": could_not_price,
         "ordering_note": (
             "vendors are ordered by total_monthly_cost for stable output, which is not a "
