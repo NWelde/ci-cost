@@ -2,8 +2,8 @@
 
 How the pieces fit, and where the line between deterministic computation and
 LLM judgment sits. For *why* the tool exists and what it deliberately doesn't
-do, read `design.md` first; for the history of decisions and why they changed,
-`CHANGELOG.md`.
+do, see [`README.md`](README.md); for the history of decisions and why they
+changed, `CHANGELOG.md`.
 
 ## The load-bearing constraint
 
@@ -62,7 +62,7 @@ maintainers/ci-cost/     catalog authoring; never copied into an install
   scripts/               scraping, draft validation, catalog PRs
   references/            vendor drafts, scrape staging
 
-tests/                   one folder per feature, at the repo root
+tests/                   flat, one test module per feature
 ```
 
 Paths inside the skill resolve from `__file__` via `skill_paths.py`, never from
@@ -151,9 +151,8 @@ stating that this is not a ranking.
 
 ## Tests
 
-One folder per feature under `tests/`, each with a `conftest.py` putting
-`scripts/` on the path. This layout is temporary — it flattens once the project
-reaches production.
+Flat under `tests/`, one module per feature (`test_<feature>.py`), with a
+single root `conftest.py` putting `scripts/` on the path.
 
 Run everything from the repo root:
 
