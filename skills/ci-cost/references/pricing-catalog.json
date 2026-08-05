@@ -203,7 +203,14 @@
         "linux-arm64-32-core": 0.0066,
         "linux-arm64-48-core": 0.0089,
         "linux-arm64-64-core": 0.0114,
-        "linux-arm64-96-core": 0.0176
+        "linux-arm64-96-core": 0.0176,
+        "windows-x64": 0.002,
+        "windows-x64-4-core": 0.0038,
+        "windows-x64-8-core": 0.0071,
+        "windows-x64-16-core": 0.0138,
+        "windows-x64-32-core": 0.0273,
+        "windows-x64-64-core": 0.0544,
+        "windows-x64-96-core": 0.0814
       },
       "runner_class_equivalents": {
         "linux-x64-default": "m7i-flex.large, 2cpu, spot, generation=auto/best-price-perf",
@@ -222,10 +229,20 @@
         "linux-arm64-48-core": "c8g.12xlarge, 48cpu, spot, generation=auto/best-price-perf",
         "linux-arm64-64-core": "c8g.16xlarge, 64cpu, spot, generation=auto/best-price-perf",
         "linux-arm64-96-core": "c8g.24xlarge, 96cpu, spot, generation=auto/best-price-perf",
+        "windows-x64": "m8i.large, 2cpu, spot",
+        "windows-x64-4-core": "m8i.xlarge, 4cpu, spot",
+        "windows-x64-8-core": "m8i.2xlarge, 8cpu, spot",
+        "windows-x64-16-core": "c8i.4xlarge, 16cpu, spot",
+        "windows-x64-32-core": "c8i.8xlarge, 32cpu, spot",
+        "windows-x64-64-core": "c8i.16xlarge, 64cpu, spot",
+        "windows-x64-96-core": "c8i.24xlarge, 96cpu, spot",
+        "windows-arm64": null,
         "macos": null
       },
       "notes": {
         "linux-x64-default": "Runs-on prices are RunsOn's pass-through of the underlying AWS EC2 instance rate ('This is your AWS bill, not ours \u2014 RunsOn adds no markup'), for the 'auto \u00b7 best price/perf' generation selection at spot pricing (both the page's default view). RunsOn also separately charges a flat annual license fee (from EUR 300/yr, tiered by monthly runner volume) that is not modeled here \u2014 this entry captures only the AWS compute leg.",
+        "windows-x64": "Confirmed 2026-08-04 by the maintainer manually selecting the 'windows' arch tab on the live pricing page and screenshotting the rendered table \u2014 the earlier scrape only captured the default x64/arm64/gpu tabs and missed this one since it's behind client-side tab state, not a separate URL. The Windows table has no 'generation' selector (shows 'n/a') and no 48cpu row, unlike the x64/arm64 tables.",
+        "windows-arm64": "The pricing page's arch filter has exactly four tabs \u2014 x64 (intel/amd), arm64, windows, gpu \u2014 with no separate Windows-ARM option, and the Windows tab's own instance list (m8i/c8i family) is x64-only. No Windows ARM offering exists anywhere on the page.",
         "macos": "RunsOn's runner architecture filter lists only x64 (intel/amd), arm64, windows, and gpu \u2014 no macOS option appears anywhere on the pricing page."
       }
     }
