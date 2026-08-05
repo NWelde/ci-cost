@@ -59,22 +59,36 @@ path relative to cwd points into their project, not into the skill.
    to yourself — but you can ask the user, since a human confirming ground
    truth is not the same thing as the model guessing:
 
-   - Ask which known GitHub-hosted runner class the label actually maps to,
-     offering **only** the classes `is_known_runner_class` accepts (e.g.
-     `linux-x64-16-core`, `windows-arm64`, `macos-4-core`) — never offer
-     `self-hosted` as an option to resolve into. This is for custom label
-     *naming* on top of standard GitHub-hosted infra (e.g. a repo's
-     `ubuntu-latest-16-core-oss` actually being GitHub's stock 16-core Linux
-     runner), not for inventing a price for something GitHub doesn't sell.
-   - If the user confirms a mapping, write `{label: runner_class}` into
-     `references/runner-label-aliases.json` (create it if absent, merge into
-     it if present — never overwrite other entries), then re-run
-     `pull_github_data.py`. The script reads this file automatically via its
-     `--label-aliases` default and resolves the label without raising. It
-     persists, so the same repo's next audit doesn't ask again.
-   - If the user says it's genuinely self-hosted, doesn't know, or the label
-     doesn't correspond to any GitHub-hosted SKU, stop as before: say the
-     label needs adding to the catalog, and don't write an alias for it.
+   - First ask which kind of label this is — don't assume it's a naming quirk
+     on top of GitHub-hosted infra. There are two different questions, and
+     asking the wrong one is itself a source of confusion:
+     1. **Is this a custom name for a GitHub-hosted runner?** (e.g. a repo's
+        `ubuntu-latest-16-core-oss` actually being GitHub's stock 16-core
+        Linux runner.) If so, ask which known GitHub-hosted class it maps to,
+        offering **only** the classes `is_known_runner_class` accepts (e.g.
+        `linux-x64-16-core`, `windows-arm64`, `macos-4-core`) — never offer
+        `self-hosted` as an option to resolve into. Write `{label:
+        runner_class}` into `references/runner-label-aliases.json`.
+     2. **Is this label a runner already provided by a vendor in the pricing
+        catalog** (list the vendors under `vendors` in
+        `$SKILL_DIR/references/pricing-catalog.json`) **rather than GitHub's
+        own infrastructure under a different name?** If the user confirms
+        which catalog vendor, write `{label: "vendor:<vendor-id>"}` — e.g.
+        `{"blacksmith-2vcpu-ubuntu": "vendor:blacksmith"}` — using the exact
+        vendor id as it appears in the catalog. This is not an alias to a
+        GitHub-hosted price; it tells `ci-cost` the usage already belongs to
+        that vendor, so it gets excluded and disclosed rather than priced
+        against the vendor being audited (see Phase 4).
+   - Either way, write into `references/runner-label-aliases.json` (create it
+     if absent, merge into it if present — never overwrite other entries),
+     then re-run `pull_github_data.py`. The script reads this file
+     automatically via its `--label-aliases` default and resolves the label
+     without raising. It persists, so the same repo's next audit doesn't ask
+     again.
+   - If the user says it's genuinely self-hosted with no known vendor,
+     doesn't know, or the label doesn't correspond to any GitHub-hosted SKU
+     or catalog vendor, stop as before: say the label needs adding to the
+     catalog, and don't write an alias for it.
 
    `references/runner-label-aliases.json` is gitignored — it's a fact about
    whichever repo is being audited's CI naming conventions, not about
@@ -120,6 +134,7 @@ path relative to cwd points into their project, not into the skill.
    | `vendors[].excluded_line_items` | the classes it can't run, with minutes |
    | `vendors[].excluded_cost_on_current_vendor` | what those minutes cost today — **absent when nothing is excluded, `null` when the current vendor has no rate for them either** |
    | `could_not_price` | vendors that could not be priced, each with a `reason` |
+   | `vendor_attributed_usage` | classes a human confirmed already run on a *different*, known vendor — excluded from every vendor's total, not just one |
    | `usage.low_confidence` | the sample was too short to extrapolate reliably |
 
    `vendors` is sorted by total, and **that ordering is not a ranking** — the
@@ -145,6 +160,13 @@ path relative to cwd points into their project, not into the skill.
    and say they need adding to the catalog. `unsupported_pricing_model` carries
    an empty list; say the pricing model can't be modeled yet and use `detail`.
 
+   If `vendor_attributed_usage` is non-empty, name each runner class, its
+   minutes, and the vendor it's attributed to, in its own section — distinct
+   from `could_not_price` and from any vendor's `excluded_line_items`. Say
+   plainly that this usage was excluded from every vendor's total in this
+   report, including the current vendor's, because it already runs elsewhere,
+   and that `ci-cost` doesn't yet price it against that vendor directly.
+
 5. **State the provenance.** Every report ends with `catalog_version`, the
    snapshot dates, and the catalog's disclaimer: these are snapshotted rates,
    verify against the vendor's current pricing page before acting. If
@@ -158,7 +180,7 @@ path relative to cwd points into their project, not into the skill.
    `usage.low_confidence` is true, or any vendor came back
    `is_like_for_like: false` or unpriced, say so here too: those are the cases
    where reading the file actually matters, and they are exactly the cases a
-   user who skips it will get wrong.
+   user who skips it will get wrong. Same for a non-empty `vendor_attributed_usage`.
 
 ## What this skill must NEVER do
 
@@ -191,3 +213,8 @@ The scannable rule list; each is detailed in the phase named in parentheses.
   offer `self-hosted` as a resolvable option.** An unconfirmed guess written
   to `references/runner-label-aliases.json` misprices every future audit of
   that repo silently, since the script trusts the file (phase 1).
+- **Write a `vendor:<id>` alias for an id not present in the pricing
+  catalog's `vendors`, or guess which kind of question (GitHub-hosted naming
+  vs. already-on-a-known-vendor) applies without asking.** The whole point is
+  that these are two different claims; picking one for the user is the same
+  kind of guess this tool exists to avoid (phase 1).
