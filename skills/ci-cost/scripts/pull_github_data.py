@@ -10,6 +10,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+import load_pricing_catalog as lpc
+import skill_paths
+
 API_ROOT = "https://api.github.com"
 # 100 (GitHub's documented max) reliably 502s on some large job listings —
 # observed reproducibly against facebook/react's largest runs (183 jobs).
@@ -168,16 +171,27 @@ def list_jobs_for_run(owner, repo, run_id):
 DEFAULT_RUNNER_LABEL_ALIASES_PATH = "references/runner-label-aliases.json"
 
 
-def load_runner_label_aliases(path):
-    """Load a human-confirmed label -> known-runner-class map, or {} if absent.
+def load_runner_label_aliases(path, known_vendor_ids=None):
+    """Load a human-confirmed label -> resolution map, or {} if absent.
 
-    This file only exists to resolve custom label naming (e.g. a repo's
-    'ubuntu-latest-16-core-oss' actually being GitHub's stock 16-core Linux
-    runner) — never to invent a class classify_runner_labels doesn't already
-    know how to price. Every value is checked against is_known_runner_class
-    so a bad entry fails loudly here rather than silently mispricing later.
-    'self-hosted' is refused as a value: aliasing something into self-hosted
-    would exclude it from pricing exactly where a human confirmed it wasn't.
+    Each value is one of two things, both only ever written after a human
+    confirms them (see .claude/skills/ci-cost/SKILL.md Phase 1):
+
+    - a known GitHub-hosted runner class, for custom label *naming* on top
+      of standard GitHub-hosted infra (e.g. a repo's 'ubuntu-latest-16-core-oss'
+      actually being GitHub's stock 16-core Linux runner);
+    - "vendor:<id>", where <id> is a vendor already in the pricing catalog,
+      for a label that isn't a naming quirk at all — the job already runs on
+      that vendor's own infrastructure, not on GitHub-hosted infra under a
+      different name. Resolving that case to a GitHub-hosted class would be
+      the wrong question; this alias records the right answer instead.
+
+    Every value is validated so a bad entry fails loudly here rather than
+    silently mispricing later. 'self-hosted' is refused as a value: aliasing
+    something into self-hosted would exclude it from pricing exactly where a
+    human confirmed it wasn't. A 'vendor:<id>' value whose <id> isn't in
+    known_vendor_ids (or where known_vendor_ids wasn't supplied at all) is
+    refused the same way — an unvalidated vendor id would be a guess.
     """
     if not os.path.exists(path):
         return {}
@@ -185,10 +199,18 @@ def load_runner_label_aliases(path):
         aliases = json.load(f)
     if not isinstance(aliases, dict):
         raise InvalidRunnerLabelAliasError(f"{path} must contain a JSON object of label -> runner class")
-    for label, runner_class in aliases.items():
-        if runner_class == "self-hosted" or not is_known_runner_class(runner_class):
+    for label, value in aliases.items():
+        if lpc.is_vendor_attributed_runner_class(value):
+            vendor_id = lpc.vendor_id_from_attribution(value)
+            if not vendor_id or known_vendor_ids is None or vendor_id not in known_vendor_ids:
+                raise InvalidRunnerLabelAliasError(
+                    f"{path}: {label!r} maps to {value!r}, which does not name a vendor "
+                    "in the pricing catalog."
+                )
+            continue
+        if value == "self-hosted" or not is_known_runner_class(value):
             raise InvalidRunnerLabelAliasError(
-                f"{path}: {label!r} maps to {runner_class!r}, which is not a "
+                f"{path}: {label!r} maps to {value!r}, which is not a "
                 "known GitHub-hosted runner class classify_runner_labels can price."
             )
     return aliases
@@ -343,12 +365,18 @@ def main(argv=None):
             "(see load_runner_label_aliases). Missing file is fine — treated as no aliases."
         ),
     )
+    parser.add_argument(
+        "--pricing-catalog",
+        default=skill_paths.PRICING_CATALOG_PATH,
+        help="Path to the versioned pricing catalog, used to validate any 'vendor:<id>' label alias.",
+    )
     args = parser.parse_args(argv)
 
     owner, repo = args.repo.split("/", 1)
     try:
-        label_aliases = load_runner_label_aliases(args.label_aliases)
-    except InvalidRunnerLabelAliasError as e:
+        catalog = lpc.load_pricing_catalog(args.pricing_catalog)
+        label_aliases = load_runner_label_aliases(args.label_aliases, known_vendor_ids=set(catalog["vendors"]))
+    except (lpc.PricingCatalogError, InvalidRunnerLabelAliasError) as e:
         print(f"ci-cost: {e}", file=sys.stderr)
         sys.exit(1)
 
