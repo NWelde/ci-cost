@@ -5,6 +5,7 @@
 feature-list.json
 design.md
 CLAUDE.md
+v2features.md
 
 __pycache__/
 *.pyc
