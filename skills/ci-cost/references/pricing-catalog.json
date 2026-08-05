@@ -181,6 +181,50 @@
         "windows-arm64": "No mention of a Windows ARM runner anywhere on the page \u2014 not in the feature list, the plan comparison table, or either compute pricing table.",
         "macos": "'macOS M2 Runners' is listed explicitly as a Developer-plan feature bullet and appears as a row in the plan comparison table, but the GitHub Actions Runners compute table only lists depot-ubuntu-24.04 (Linux x64) sizes \u2014 no macOS runner label or per-minute rate is shown."
       }
+    },
+    "blacksmith": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Pay-as-you-go (non-negotiated)",
+      "source_url": "https://www.blacksmith.sh/pricing",
+      "snapshot_date": "2026-08-04",
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-arm64": 0.0025,
+        "windows-x64": 0.008,
+        "windows-x64-4-core": 0.016,
+        "windows-x64-8-core": 0.032,
+        "windows-x64-16-core": 0.064,
+        "windows-x64-32-core": 0.128,
+        "macos": 0.08,
+        "macos-12-core": 0.16
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "blacksmith-2vcpu-ubuntu-2404 (2 vCPU / 8 GB, entry Ubuntu x64 tier)",
+        "linux-x64-4-core": "blacksmith-4vcpu-ubuntu-2404",
+        "linux-x64-8-core": "blacksmith-8vcpu-ubuntu-2404",
+        "linux-x64-16-core": "blacksmith-16vcpu-ubuntu-2404",
+        "linux-x64-32-core": "blacksmith-32vcpu-ubuntu-2404",
+        "linux-arm64": "blacksmith-2vcpu-ubuntu-2404-arm (2 vCPU / 6 GB, entry Ubuntu ARM tier)",
+        "windows-x64": "blacksmith-2vcpu-windows-2025 (2 vCPU / 7 GB, entry Windows tier, Public Beta)",
+        "windows-x64-4-core": "blacksmith-4vcpu-windows-2025 (Public Beta)",
+        "windows-x64-8-core": "blacksmith-8vcpu-windows-2025 (Public Beta)",
+        "windows-x64-16-core": "blacksmith-16vcpu-windows-2025 (Public Beta)",
+        "windows-x64-32-core": "blacksmith-32vcpu-windows-2025 (Public Beta)",
+        "macos": "blacksmith-6vcpu-macos-latest (6 vCPU / 24 GB, Apple M4, Blacksmith's smallest macOS tier)",
+        "macos-12-core": "blacksmith-12vcpu-macos-latest (12 vCPU, Apple M4, Blacksmith's larger macOS tier)",
+        "windows-arm64": null
+      },
+      "notes": {
+        "linux-x64-4-core": "Sized Ubuntu x64 rates confirmed 2026-08-04 by manually stepping through the pricing page's vCPU slider (2/4/8/16/32) and reading off each displayed rate; all scale linearly at $0.002/vCPU/min, consistent with the 2 vCPU entry rate. The Firecrawl scrape alone could not capture these since the page renders only one tier at a time behind client-side state.",
+        "windows-x64-4-core": "Sized Windows x64 rates confirmed the same way (manual slider walkthrough, 2026-08-04); all scale linearly at $0.004/vCPU/min, consistent with the 2 vCPU entry rate. Windows tier is still Public Beta per Blacksmith's own docs \u2014 rate may change on GA.",
+        "windows-x64": "Blacksmith's own docs (docs.blacksmith.sh/blacksmith-runners/overview) label this tier 'Windows Server 2025 (Public Beta)' \u2014 the rate may change on GA.",
+        "macos": "Blacksmith has no macOS tier smaller than 6 vCPU/24 GB; GitHub's default macos-latest runner is smaller (3-core/14GB), so this is the closest available tier, not a size-for-size match.",
+        "macos-12-core": "Confirmed 2026-08-04 via manual slider walkthrough: 12 vCPU tier is $0.16/min, linearly consistent with the 6 vCPU rate at $0.0133/vCPU/min."
+      }
     }
   }
 }
