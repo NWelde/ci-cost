@@ -9,8 +9,8 @@ description: >-
   estimate). Use when: (1) asked what a repo's CI costs, (2) asked whether
   another CI vendor would be cheaper, (3) auditing or budgeting CI spend,
   (4) re-costing after CI usage or vendor pricing changed.
-  Do not trigger for: making CI faster — use `ci-speedup`; CI best-practice
-  or posture audits — use `ci-score`; enterprise or negotiated pricing;
+  Do not trigger for: making CI faster or diagnosing CI speed; CI
+  best-practice or posture audits; enterprise or negotiated pricing;
   org-wide multi-repo aggregation; or estimating the effort of actually
   migrating a CI provider.
 ---
