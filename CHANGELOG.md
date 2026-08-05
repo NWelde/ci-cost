@@ -11,6 +11,47 @@ unversioned and updates by reinstall from `master`.
 
 ## [Unreleased]
 
+### Added
+
+- **2026-08-05** — **A label that's already on a known vendor's own
+  infrastructure can now be resolved as such, instead of being forced through
+  the "which GitHub-hosted class is this?" question, which had no correct
+  answer for it.** The existing runner-label-alias escape hatch only ever
+  resolved a custom label to a GitHub-hosted class — the right fix for a
+  naming quirk like `ubuntu-latest-16-core-oss`, the wrong question for a
+  label like `blacksmith-2vcpu-ubuntu`, where the job isn't on GitHub-hosted
+  infra under a weird name at all, it's already running on Blacksmith.
+  `load_runner_label_aliases` now also accepts a human-confirmed
+  `"vendor:<id>"` value, validated against the vendor ids already present in
+  `pricing-catalog.json` via a new `known_vendor_ids` param (`main()` loads
+  the catalog to supply it; a `vendor:` value is refused if the id isn't a
+  real catalog vendor, and refused outright if `known_vendor_ids` wasn't
+  supplied at all — an unvalidated vendor id would be a guess).
+  `classify_runner_labels` needed no change, since it already returns alias
+  values verbatim. Deliberately the *easiest* fix, not the fullest one: it
+  requires no catalog schema change and no automatic detection, only a
+  slightly better question asked of a human who already knows the answer.
+  Automatic detection (label-pattern fingerprints per vendor in the catalog,
+  corroborated by job metadata such as a vendor's own setup-action step) was
+  scoped and deliberately deferred to a later change.
+
+  Downstream, a `vendor:<id>` pseudo-class must never be priced as a real
+  runner class or silently dropped. `compute_current_vendor_cost.py` gained
+  `split_vendor_attributed_minutes`, which strips it out before the
+  missing-rate check (previously it would have raised
+  `MissingRateForRunnerClassError` — the wrong failure, since nothing is
+  missing from the catalog) and reports it in a new disclosed report section.
+  `build_comparison.py` strips it from the usage profile before replaying
+  against every vendor — so `replay_cross_vendor_cost.py` needed no change at
+  all and never sees this concept — and reports it once at the top level as
+  `vendor_attributed_usage`, deliberately kept separate from
+  `is_like_for_like`/`excluded_line_items`, which mean "this vendor
+  specifically can't run this class," a different claim from "this usage
+  already belongs to a different vendor entirely." `SKILL.md` Phase 1 now
+  asks which of the two questions applies before writing any alias, and the
+  "never do" list gained a rule against guessing which one or accepting an
+  unvalidated vendor id.
+
 ### Changed
 
 - **2026-08-05** — **Skill always asks for the history window before
