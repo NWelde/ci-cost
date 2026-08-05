@@ -4,10 +4,6 @@
     "url": "https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions"
   },
   {
-    "name": "circleci",
-    "url": "https://circleci.com/pricing/"
-  },
-  {
     "name": "gitlab-ci",
     "url": "https://docs.gitlab.com/ci/pipelines/compute_minutes/"
   },
