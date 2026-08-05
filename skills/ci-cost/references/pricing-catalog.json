@@ -181,6 +181,53 @@
         "windows-arm64": "No mention of a Windows ARM runner anywhere on the page \u2014 not in the feature list, the plan comparison table, or either compute pricing table.",
         "macos": "'macOS M2 Runners' is listed explicitly as a Developer-plan feature bullet and appears as a row in the plan comparison table, but the GitHub Actions Runners compute table only lists depot-ubuntu-24.04 (Linux x64) sizes \u2014 no macOS runner label or per-minute rate is shown."
       }
+    },
+    "runs-on": {
+      "pricing_model": "self_hosted_compute_estimate",
+      "plan_tier": "Commercial Starter (annual license, cheapest tier; AWS compute billed by AWS at spot rates)",
+      "source_url": "https://runs-on.com/pricing/",
+      "snapshot_date": "2026-08-04",
+      "rates": {
+        "linux-x64-default": 0.001,
+        "linux-x64-4-core": 0.0017,
+        "linux-x64-8-core": 0.0027,
+        "linux-x64-16-core": 0.0043,
+        "linux-x64-32-core": 0.0092,
+        "linux-x64-48-core": 0.0088,
+        "linux-x64-64-core": 0.0133,
+        "linux-x64-96-core": 0.0223,
+        "linux-arm64": 0.0009,
+        "linux-arm64-4-core": 0.0014,
+        "linux-arm64-8-core": 0.0023,
+        "linux-arm64-16-core": 0.0043,
+        "linux-arm64-32-core": 0.0066,
+        "linux-arm64-48-core": 0.0089,
+        "linux-arm64-64-core": 0.0114,
+        "linux-arm64-96-core": 0.0176
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "m7i-flex.large, 2cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-4-core": "m7i-flex.xlarge, 4cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-8-core": "c7i-flex.2xlarge, 8cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-16-core": "c7i-flex.4xlarge, 16cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-32-core": "c7i-flex.8xlarge, 32cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-48-core": "c7i-flex.12xlarge, 48cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-64-core": "c7i-flex.16xlarge, 64cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-96-core": "c7i.24xlarge, 96cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64": "m8g.large, 2cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-4-core": "m8g.xlarge, 4cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-8-core": "c8g.2xlarge, 8cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-16-core": "c8g.4xlarge, 16cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-32-core": "c8g.8xlarge, 32cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-48-core": "c8g.12xlarge, 48cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-64-core": "c8g.16xlarge, 64cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-96-core": "c8g.24xlarge, 96cpu, spot, generation=auto/best-price-perf",
+        "macos": null
+      },
+      "notes": {
+        "linux-x64-default": "Runs-on prices are RunsOn's pass-through of the underlying AWS EC2 instance rate ('This is your AWS bill, not ours \u2014 RunsOn adds no markup'), for the 'auto \u00b7 best price/perf' generation selection at spot pricing (both the page's default view). RunsOn also separately charges a flat annual license fee (from EUR 300/yr, tiered by monthly runner volume) that is not modeled here \u2014 this entry captures only the AWS compute leg.",
+        "macos": "RunsOn's runner architecture filter lists only x64 (intel/amd), arm64, windows, and gpu \u2014 no macOS option appears anywhere on the pricing page."
+      }
     }
   }
 }
