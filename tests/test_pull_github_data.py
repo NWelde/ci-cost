@@ -515,6 +515,101 @@ class TestSampleUsage:
         )
         assert profile.per_class_minutes_sampled == {"linux-x64-16-core": pytest.approx(10.0)}
 
+    def test_job_fetches_run_concurrently_not_one_at_a_time(self, monkeypatch):
+        # Regression test for the sequential-fetch bottleneck: with N runs and
+        # a thread pool, all N list_jobs_for_run calls should be in flight
+        # together (up to JOB_FETCH_CONCURRENCY), not called one after another
+        # waiting for each to return before starting the next.
+        import threading
+        import time
+
+        now = datetime.now(timezone.utc)
+        run_count = 5
+        runs = [
+            {"id": i, "created_at": self._iso(now - timedelta(days=1))} for i in range(run_count)
+        ]
+
+        concurrent_calls = []
+        lock = threading.Lock()
+        barrier = threading.Barrier(run_count, timeout=2)
+
+        def fake_list_jobs_for_run(owner, repo, run_id):
+            with lock:
+                concurrent_calls.append(run_id)
+            # Every call must reach this point before any of them proceed --
+            # only possible if all run_count calls are in flight at once.
+            barrier.wait()
+            return []
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", fake_list_jobs_for_run)
+
+        pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+        assert len(concurrent_calls) == run_count
+
+    def test_sums_correctly_across_many_concurrently_fetched_runs(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        run_count = 25
+        runs = [
+            {"id": i, "created_at": self._iso(now - timedelta(days=1))} for i in range(run_count)
+        ]
+
+        def fake_list_jobs_for_run(owner, repo, run_id):
+            return [
+                {
+                    "status": "completed",
+                    "started_at": "2024-01-01T00:00:00Z",
+                    "completed_at": "2024-01-01T00:01:00Z",  # 1 min
+                    "runner_id": 1,
+                    "labels": ["ubuntu-latest"],
+                }
+            ]
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", fake_list_jobs_for_run)
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+        assert profile.sampled_job_count == run_count
+        assert profile.per_class_minutes_sampled["linux-x64-default"] == pytest.approx(float(run_count))
+
+    def test_error_from_one_run_still_raises_and_stops_the_sample(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        run_count = 20
+        runs = [
+            {"id": i, "created_at": self._iso(now - timedelta(days=1))} for i in range(run_count)
+        ]
+
+        def fake_list_jobs_for_run(owner, repo, run_id):
+            if run_id == 7:
+                raise pgd.GitHubApiError("simulated 502")
+            return []
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", fake_list_jobs_for_run)
+
+        with pytest.raises(pgd.GitHubApiError):
+            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+    def test_unrecognized_label_from_one_job_still_raises_and_stops_the_sample(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=1))}]
+        jobs = [
+            {
+                "status": "completed",
+                "started_at": "2024-01-01T00:00:00Z",
+                "completed_at": "2024-01-01T00:10:00Z",
+                "runner_id": 1,
+                "labels": ["some-totally-unknown-label"],
+            }
+        ]
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+
+        with pytest.raises(pgd.UnrecognizedRunnerLabelError):
+            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
 
 # ---------------------------------------------------------------------------
 # _get_auth_token
