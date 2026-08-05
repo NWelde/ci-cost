@@ -207,6 +207,62 @@ class TestPartialCoverage:
 
 
 # ---------------------------------------------------------------------------
+# Vendor-attributed usage — a label a human confirmed already runs on a
+# known vendor, not on whichever vendor is being priced.
+# ---------------------------------------------------------------------------
+
+class TestVendorAttributedUsage:
+    def test_vendor_attributed_class_excluded_from_every_vendors_total(self):
+        usage = build_usage({"linux-x64-default": 5000.0, "vendor:blacksmith": 800.0})
+        c = bc.build_comparison(usage, build_catalog())
+
+        # Nobody is priced for the attributed minutes -- not even a vendor
+        # whose rate table happens not to mention "vendor:blacksmith" at all.
+        for vendor_record in c["vendors"]:
+            assert "vendor:blacksmith" not in [i["runner_class"] for i in vendor_record["line_items"]]
+            assert "vendor:blacksmith" not in [i["runner_class"] for i in vendor_record["excluded_line_items"]]
+
+    def test_vendor_attributed_usage_reported_at_top_level(self):
+        usage = build_usage({"linux-x64-default": 5000.0, "vendor:blacksmith": 800.0})
+        c = bc.build_comparison(usage, build_catalog())
+
+        assert c["vendor_attributed_usage"] == [
+            {"runner_class": "vendor:blacksmith", "monthly_minutes": 800.0, "attributed_vendor": "blacksmith"}
+        ]
+
+    def test_no_vendor_attributed_usage_is_an_empty_list(self):
+        c = bc.build_comparison(build_usage(), build_catalog())
+        assert c["vendor_attributed_usage"] == []
+
+    def test_vendor_attributed_class_does_not_cause_unmapped_runner_class_error(self):
+        # Without stripping it before replay, every catalog vendor would see
+        # an unmapped class and end up in could_not_price -- including the
+        # current vendor, which would abort the whole comparison.
+        usage = build_usage({"linux-x64-default": 5000.0, "vendor:blacksmith": 800.0})
+        c = bc.build_comparison(usage, build_catalog())
+
+        assert c["could_not_price"] == []
+        assert {v["vendor"] for v in c["vendors"]} == {"github-actions", "gitlab-ci", "starsling"}
+
+    def test_current_vendor_total_excludes_attributed_minutes(self):
+        usage = build_usage({"linux-x64-default": 5000.0, "vendor:blacksmith": 800.0})
+        c = bc.build_comparison(usage, build_catalog())
+
+        assert c["current_vendor_monthly_cost"] == pytest.approx(5000 * 0.006)
+
+    def test_vendor_attributed_class_does_not_make_a_vendor_not_like_for_like(self):
+        # The attributed minutes are excluded from everyone equally, so a
+        # vendor that can otherwise run the whole rest of the workload should
+        # still read as like-for-like -- is_like_for_like means "this vendor
+        # specifically can't run it," a different claim from "this usage is
+        # already attributed elsewhere."
+        usage = build_usage({"linux-x64-default": 5000.0, "vendor:blacksmith": 800.0})
+        c = bc.build_comparison(usage, build_catalog())
+
+        assert find(c, "gitlab-ci")["is_like_for_like"] is True
+
+
+# ---------------------------------------------------------------------------
 # Vendors that cannot be priced at all
 # ---------------------------------------------------------------------------
 
