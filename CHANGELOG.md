@@ -13,6 +13,23 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-08-05** — **`ci-cost` SKILL.md's Phase 1 now asks about the
+  `--max-runs` cap in the same breath as the window-days question, instead
+  of only mentioning it as an after-the-fact report caveat.** `--max-runs`
+  has always been a working flag on `pull_github_data.py` (200 by default,
+  independent of `--window-days`), but nothing prompted the user to raise it
+  — a busy repo asked for "3 months" would silently get only its newest 200
+  runs, with the shortfall surfacing, if at all, as a caveat in the finished
+  report rather than a choice offered up front. The skill now names the
+  tradeoff before sampling runs: raising the cap costs more API calls and
+  wall-clock time (one `list_jobs_for_run` call per additional run, fetched
+  10 at a time per the concurrent job-fetching change above) and carries a
+  small chance of tripping GitHub's secondary rate limits. No script change
+  — `--max-runs` already accepted any value; this is purely the skill
+  proactively asking instead of quietly defaulting, mirroring the existing
+  precedent of always asking about the window rather than accepting its
+  default unconfirmed.
+
 - **2026-08-05** — **Job-history sampling now fetches each run's jobs
   concurrently instead of one at a time.** `sample_ci_usage_from_github`
   needs one `list_jobs_for_run` API call per sampled run (GitHub has no
