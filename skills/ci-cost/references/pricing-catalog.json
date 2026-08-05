@@ -66,6 +66,51 @@
         "windows-arm64": null,
         "macos": null
       }
+    },
+    "warpbuild": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Cloud Runners (pay-as-you-go, non-negotiated)",
+      "source_url": "https://www.warpbuild.com/pricing",
+      "snapshot_date": "2026-08-04",
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-arm64": 0.003,
+        "linux-arm64-4-core": 0.006,
+        "linux-arm64-8-core": 0.012,
+        "linux-arm64-16-core": 0.024,
+        "linux-arm64-32-core": 0.048,
+        "windows-x64": 0.008,
+        "windows-x64-4-core": 0.016,
+        "windows-x64-8-core": 0.032,
+        "windows-x64-16-core": 0.064,
+        "windows-x64-32-core": 0.128,
+        "macos": 0.08,
+        "macos-12-core": 0.16
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "Linux (x86-64) 2vCPU, 8GB RAM",
+        "linux-x64-4-core": "Linux (x86-64) 4vCPU, 16GB RAM",
+        "linux-x64-8-core": "Linux (x86-64) 8vCPU, 32GB RAM",
+        "linux-x64-16-core": "Linux (x86-64) 16vCPU, 64GB RAM",
+        "linux-x64-32-core": "Linux (x86-64) 32vCPU, 128GB RAM",
+        "linux-arm64": "Linux (arm64) 2vCPU, 8GB RAM",
+        "linux-arm64-4-core": "Linux (arm64) 4vCPU, 16GB RAM",
+        "linux-arm64-8-core": "Linux (arm64) 8vCPU, 32GB RAM",
+        "linux-arm64-16-core": "Linux (arm64) 16vCPU, 64GB RAM",
+        "linux-arm64-32-core": "Linux (arm64) 32vCPU, 128GB RAM",
+        "windows-x64": "Windows (x86-64) 2vCPU, 7GB RAM",
+        "windows-x64-4-core": "Windows (x86-64) 4vCPU, 16GB RAM",
+        "windows-x64-8-core": "Windows (x86-64) 8vCPU, 32GB RAM",
+        "windows-x64-16-core": "Windows (x86-64) 16vCPU, 64GB RAM",
+        "windows-x64-32-core": "Windows (x86-64) 32vCPU, 128GB RAM",
+        "macos": "MacOS (M4 Pro) 6vCPU, 22GB RAM",
+        "macos-12-core": "MacOS (M4 Pro) 12vCPU, 44GB RAM",
+        "windows-arm64": null
+      }
     }
   }
 }
