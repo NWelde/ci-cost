@@ -11,6 +11,25 @@ unversioned and updates by reinstall from `master`.
 
 ## [Unreleased]
 
+### Changed
+
+- **2026-08-04** — **Cleaned up the repo for public release.** Removed two
+  informal scratch/planning docs whose content was already captured cleanly
+  in `ARCHITECTURE.md` (`maintainers/ci-cost/pricing-converter-f.md`,
+  `tests/pricing_feature.md`, `cross-vendor-replay-requirements.md`).
+  Dropped references to sibling third-party products from `README.md` and
+  both `SKILL.md` files, replacing the README table with a Roadmap section
+  scoping v1 to GitHub Actions as the only usage source and v2 to adding
+  other CI providers as sources, not just cross-vendor replay targets.
+  Flattened `tests/` from one folder per feature to one module per feature
+  with a single root `conftest.py` — the per-feature layout was never
+  standard pytest convention and was only ever meant to be temporary.
+  Pruned `maintainers/ci-cost/references/vendor-drafts/` down to only the
+  vendors not yet merged into the catalog, since a merged vendor's draft is
+  redundant with its catalog entry. Fixed a couple of stale doc references
+  (`ARCHITECTURE.md` pointing at the gitignored `design.md`; maintainer
+  `SKILL.md` implying the repo's own `.env` should hold the Firecrawl key).
+
 ### Added
 
 - **2026-08-04** — **Custom runner-label naming can now be resolved
@@ -114,10 +133,12 @@ unversioned and updates by reinstall from `master`.
   rather than collapsing straight to dollars, since credits are how the vendor's
   own invoice reads.
 
-- **2026-08-03** — **Vendor list expanded to 11**: gitlab-ci, starsling,
-  blacksmith, warpbuild, namespace, depot, runs-on, ubicloud and tenki added.
-  Excluded: Buildkite (seat-based, out of v0), BuildJet (shutting down
-  2026-03-31), Cirrus CI (`cirrus-ci.org` no longer resolves in DNS).
+- **2026-08-03** — **Vendor list expanded to 8**: gitlab-ci, starsling,
+  blacksmith, warpbuild, depot, runs-on and ubicloud added, alongside
+  github-actions. circleci, namespace and tenki have drafts staged but are
+  not yet merged. Excluded: Buildkite (seat-based, out of v0), BuildJet
+  (shutting down 2026-03-31), Cirrus CI (`cirrus-ci.org` no longer resolves
+  in DNS).
 
 - **2026-08-02** — **`references/pricing-catalog.json` and
   `scripts/load_pricing_catalog.py`**: the first real versioned catalog entry
@@ -330,4 +351,4 @@ unversioned and updates by reinstall from `master`.
 
 Initial direction chosen: a cross-vendor "what would this cost elsewhere"
 comparator, selected from a 10-direction brainstorm against market impact and
-fit with StarSling's existing `ci-speedup` / `ci-score` design principles.
+technical feasibility.

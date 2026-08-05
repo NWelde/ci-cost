@@ -68,7 +68,7 @@ Names must be unique and should match the key you'll use in the catalog
 python3 maintainers/ci-cost/scripts/scrape_pricing_data.py --vendor <vendor>
 ```
 
-This needs `FIRECRAWL_API_KEY` in the environment; the repo's `.env` has it.
+This needs `FIRECRAWL_API_KEY` set in your environment.
 Output lands in `maintainers/ci-cost/references/pricing-data.md` (gitignored staging, not a
 source of truth).
 

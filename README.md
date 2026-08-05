@@ -73,13 +73,16 @@ Determinism is a claim about the math, not about the rates — and not about the
 prose. The computed table is reproducible; the wording of a report written by
 an agent is not.
 
-## Which skill do I want?
+## Roadmap
 
-| Question | Skill |
-|---|---|
-| What does my CI cost, and would another vendor be cheaper? | **ci-cost** |
-| Why is my CI slow, and what's gating my merge? | [`ci-speedup`](https://github.com/starslingdev/skills) |
-| Which CI best practices am I missing? | [`ci-score`](https://github.com/starslingdev/skills) |
+**v1** measures usage from **GitHub Actions only** — that's the one source
+`pull_github_data.py` samples. Every other vendor in the catalog is a
+cross-vendor *replay target*: your GitHub Actions usage priced under their
+pricing mechanics, not usage measured directly from their platform.
+
+**v2** aims to make that symmetric: sampling usage directly from other CI
+providers — GitLab CI, CircleCI — as a *source*, not just a replay target,
+so the audit works for repos that don't run on GitHub Actions at all.
 
 ## Layout
 
@@ -93,7 +96,7 @@ maintainers/ci-cost/     catalog authoring; never copied into an install
   SKILL.md               the add-vendor skill
   scripts/               scraping, draft validation, catalog PRs
 
-tests/                   one folder per feature
+tests/                   flat, one test module per feature
 ```
 
 Everything under `maintainers/` is for whoever keeps the pricing catalog
