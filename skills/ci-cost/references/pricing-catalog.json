@@ -148,6 +148,39 @@
         "linux-x64-default": "Standard (non-Premium) runners were deprecated June 2026 and are only available to customers who already used them; all new users get Premium runners by default, so this catalog uses the Premium rate ($0.0016/min for 2 vCPU) rather than the now-legacy-only Standard rate ($0.0010/min).",
         "linux-arm64": "The page does not explicitly name a default/unsized arm64 tag the way it names 'ubicloud-standard-2' for x64. The 2 vCPU / 6GB tier is used as the arm64 default by symmetry with the x64 table's smallest tier, not because the page states a default tag name for arm64."
       }
+    },
+    "depot": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Developer ($20/mo base, pay-as-you-go overage, non-negotiated)",
+      "source_url": "https://depot.dev/pricing",
+      "snapshot_date": "2026-08-04",
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-x64-64-core": 0.128
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "depot-ubuntu-24.04 (2 vCPU / 8 GB, GitHub Actions Runners, 1x multiple)",
+        "linux-x64-4-core": "depot-ubuntu-24.04-4 (4 vCPU / 16 GB, 2x multiple)",
+        "linux-x64-8-core": "depot-ubuntu-24.04-8 (8 vCPU / 32 GB, 4x multiple)",
+        "linux-x64-16-core": "depot-ubuntu-24.04-16 (16 vCPU / 64 GB, 8x multiple)",
+        "linux-x64-32-core": "depot-ubuntu-24.04-32 (32 vCPU / 128 GB, 16x multiple)",
+        "linux-x64-64-core": "depot-ubuntu-24.04-64 (64 vCPU / 256 GB, 32x multiple)",
+        "linux-arm64": null,
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
+      },
+      "notes": {
+        "linux-x64-default": "Depot's GitHub Actions Runners product (drop-in hosted runners for GHA workflows) is the product replayed here, not Depot CI (own CI product, billed per vCPU-second) or Container Builds (Docker build compute, billed per minute) \u2014 those are different products from the same vendor and not what ci-cost's GitHub Actions job usage maps onto.",
+        "linux-arm64": "Page prose says GitHub Actions builds support 'Intel, Arm, and macOS runners' but the only priced compute table shown is the depot-ubuntu-24.04 (Intel/x64) size ladder. No Arm-specific runner label or per-minute rate is visible in the scraped content.",
+        "windows-x64": "The plan comparison table has a 'Windows Runners' row with no '\u00d7' marker on any plan (the site's pattern elsewhere is an explicit '\u00d7' for unavailable features, e.g. GPU enabled builds), suggesting Windows runners are offered, but the compute description text lists only 'Intel, Arm, and macOS runners' \u2014 omitting Windows \u2014 and no Windows runner label or rate appears in either table.",
+        "windows-arm64": "No mention of a Windows ARM runner anywhere on the page \u2014 not in the feature list, the plan comparison table, or either compute pricing table.",
+        "macos": "'macOS M2 Runners' is listed explicitly as a Developer-plan feature bullet and appears as a row in the plan comparison table, but the GitHub Actions Runners compute table only lists depot-ubuntu-24.04 (Linux x64) sizes \u2014 no macOS runner label or per-minute rate is shown."
+      }
     }
   }
 }
