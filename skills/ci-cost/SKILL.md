@@ -80,19 +80,27 @@ path relative to cwd points into their project, not into the skill.
    whichever repo is being audited's CI naming conventions, not about
    `ci-cost`'s own vendor pricing, so it never gets committed here.
 
-   The command above samples the **default window: the last 30 days, capped
-   at 200 runs.** State that default when you don't override it, so the user
-   knows what they're getting. If the user names a time range or sample size
-   ("look at the last week," "just the last 50 runs," "give me a full month"),
-   pass `--window-days N` and/or `--max-runs N` instead of the defaults —
-   don't silently apply the defaults over a stated request. Two things worth
-   surfacing regardless of which values are used:
+   **Always ask the user how much run history to sample before running this
+   command — every time, not just when it's ambiguous.** Suggest 30 days as
+   the default so they can just confirm it, but accept any way they answer:
+   a day count ("300"), a relative range ("the last 2 weeks," "3 months"),
+   or an absolute start point ("since March 1"). Convert whatever they say
+   into an integer and pass it as `--window-days N` — the script's own
+   default only applies if you skip asking, which you should not do.
+   `--max-runs` keeps its default (200) unless the user separately asks to
+   change it; this question is about the time window only.
+
+   Two things worth surfacing regardless of which window is used:
    - `usage.low_confidence` in the output means the *earliest sampled run* was
      under a day old, not that the window/count was too small in general — a
      wide window on a quiet repo can still come back `low_confidence: true`.
    - A narrower window trades accuracy for speed: fewer days of a bursty repo
      can extrapolate to a very different monthly figure than a wider one. If
      you narrow the window, say so in the report, not just in this command.
+     The reverse also applies: a wide window (e.g. 300 days) is still capped
+     at 200 runs by default, so a busy repo may not actually get that much
+     history sampled — say so in the report if the window looks wider than
+     200 runs could plausibly cover.
 
 2. **Build the comparison.**
    ```bash
