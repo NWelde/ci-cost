@@ -13,6 +13,34 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-08-05** — **Job-history sampling now fetches each run's jobs
+  concurrently instead of one at a time.** `sample_ci_usage_from_github`
+  needs one `list_jobs_for_run` API call per sampled run (GitHub has no
+  endpoint that returns per-runner-class minute totals without walking
+  jobs), and that loop was sequential — a real run against facebook/react
+  (200 runs, 1763 jobs) meant 1763+ blocking HTTP round trips back to back,
+  which is why `--max-runs` defaults to a conservative 200: a busy repo
+  exhausts that cap in about a day of history, well short of a useful
+  window. The loop now uses a `ThreadPoolExecutor` fixed at
+  `JOB_FETCH_CONCURRENCY = 10` (not exposed as a flag — a deliberate scope
+  decision, not an oversight) so up to 10 job-fetch requests are in flight
+  together; total API call count and rate-limit usage are unchanged, only
+  wall-clock time drops. On any failure (a `GitHubApiError`, or an
+  `UnrecognizedRunnerLabelError` surfacing from a fetched job), futures that
+  haven't started yet are cancelled and the original exception is
+  re-raised — matching this codebase's existing fail-loud philosophy rather
+  than letting a doomed sample keep burning API calls. Futures already in
+  flight are allowed to finish (`ThreadPoolExecutor` has no hard-cancel for
+  those); no retry/backoff was added, same single-attempt behavior as
+  before. `per_class_minutes`/`job_count` are only ever mutated from the
+  main thread as futures are drained via `as_completed`, so no locking is
+  needed; `earliest_run_at` is computed from the already-fetched run list
+  before the thread pool starts, so it's unaffected by completion order.
+  4 new tests in `tests/test_pull_github_data.py::TestSampleUsage`,
+  including a `threading.Barrier`-based test proving the fetches are
+  actually concurrent rather than serially wrapped in an executor.
+  Independently reviewed by a Sonnet subagent; no findings.
+
 - **2026-08-05** — **A label that's already on a known vendor's own
   infrastructure can now be resolved as such, instead of being forced through
   the "which GitHub-hosted class is this?" question, which had no correct
