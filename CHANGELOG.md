@@ -13,6 +13,16 @@ unversioned and updates by reinstall from `master`.
 
 ### Changed
 
+- **2026-08-05** — **Skill always asks for the history window before
+  sampling, instead of silently defaulting to 30 days.** Previously
+  `SKILL.md` only overrode the default when the user happened to name a
+  window unprompted; now step 1 asks every time (suggesting 30 days so the
+  user can just confirm), accepts any phrasing (day count, relative range,
+  or absolute start date), and the agent converts that into
+  `--window-days N` itself — `pull_github_data.py`'s own flag and default
+  are unchanged. Also added a report caveat symmetric to the existing
+  narrow-window one: a wide window (e.g. 300 days) is still capped at 200
+  runs by default, so a busy repo may not get that much history sampled.
 - **2026-08-04** — **Cleaned up the repo for public release.** Removed two
   informal scratch/planning docs whose content was already captured cleanly
   in `ARCHITECTURE.md` (`maintainers/ci-cost/pricing-converter-f.md`,
