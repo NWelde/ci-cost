@@ -19,7 +19,7 @@ class TestLoadVendorList:
         assert vendors == [{"name": "acme-ci", "url": "https://example.com/pricing"}]
 
     def test_loads_real_pricing_vendors_file(self):
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         vendors = spd.load_vendor_list(path)
         assert isinstance(vendors, list)
@@ -444,7 +444,7 @@ class TestLiveFirecrawlScrapeOfGithubActionsPricingPage:
         reason="FIRECRAWL_API_KEY not set in environment; skipping live Firecrawl integration test.",
     )
     def test_scrape_vendor_against_real_github_actions_billing_page(self):
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         vendors = spd.load_vendor_list(vendor_list_path)
         github_actions_vendor = next(v for v in vendors if v["name"] == "github-actions")
@@ -473,7 +473,7 @@ class TestMainEndToEnd:
 
         monkeypatch.setattr(spd, "fetch_page_markdown_via_firecrawl", fake_fetch_page_markdown_via_firecrawl)
 
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         output_path = tmp_path / "pricing-data.md"
 
@@ -493,7 +493,7 @@ class TestMainEndToEnd:
 
         monkeypatch.setattr(spd, "fetch_page_markdown_via_firecrawl", fake_fetch_page_markdown_via_firecrawl)
 
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         output_path = tmp_path / "pricing-data.md"
 
@@ -507,7 +507,7 @@ class TestMainEndToEnd:
         assert "github-actions" in content
 
     def test_main_exits_nonzero_when_vendor_filter_matches_nothing(self, tmp_path, monkeypatch, capsys):
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         output_path = tmp_path / "pricing-data.md"
 
@@ -524,7 +524,7 @@ class TestMainEndToEnd:
     def test_main_creates_missing_output_parent_directory(self, tmp_path, monkeypatch):
         monkeypatch.setattr(spd, "fetch_page_markdown_via_firecrawl", lambda url: "fake content")
 
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         vendor_list_path = os.path.join(repo_root, "maintainers", "ci-cost", "scripts", "pricing_vendors.json")
         output_path = tmp_path / "references" / "pricing-data.md"
 
