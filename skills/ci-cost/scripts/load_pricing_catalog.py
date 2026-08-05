@@ -245,6 +245,25 @@ def validate_runner_class_equivalents(vendor_name, equivalents, rate_table, rate
         )
 
 
+# A runner-class name of the form "vendor:<id>" is not a real priceable
+# class — it means a human confirmed that this label's jobs already run on
+# a vendor already in this catalog, not on the vendor being audited. It
+# exists so an unrecognized self-hosted-looking label can be resolved to
+# "already on a known vendor" instead of forcing the only other choice
+# today, "which GitHub-hosted class is this," which is the wrong question
+# for a repo that isn't running on GitHub-hosted infrastructure for that
+# class at all. See load_runner_label_aliases in pull_github_data.py.
+VENDOR_ATTRIBUTION_PREFIX = "vendor:"
+
+
+def is_vendor_attributed_runner_class(runner_class):
+    return isinstance(runner_class, str) and runner_class.startswith(VENDOR_ATTRIBUTION_PREFIX)
+
+
+def vendor_id_from_attribution(runner_class):
+    return runner_class[len(VENDOR_ATTRIBUTION_PREFIX):]
+
+
 DOLLARS_PER_MINUTE_PRICING_MODELS = {"per_minute_by_runner_class", "self_hosted_compute_estimate"}
 
 
