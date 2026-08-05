@@ -101,20 +101,30 @@ path relative to cwd points into their project, not into the skill.
    or an absolute start point ("since March 1"). Convert whatever they say
    into an integer and pass it as `--window-days N` — the script's own
    default only applies if you skip asking, which you should not do.
-   `--max-runs` keeps its default (200) unless the user separately asks to
-   change it; this question is about the time window only.
 
-   Two things worth surfacing regardless of which window is used:
+   **In that same question, surface the run cap.** `--max-runs` defaults to
+   200 regardless of window: a wide window on a busy repo can still only
+   sample its newest 200 runs unless the user raises it. Say so plainly when
+   the requested window could plausibly hold more than 200 runs (e.g. "3
+   months" on an actively-building repo), and name the cost of raising it —
+   one extra GitHub API call per additional run, fetched 10 at a time, so a
+   much bigger sample takes proportionally longer and carries a small chance
+   of tripping GitHub's secondary rate limits. Let the user pick a number (or
+   explicitly keep 200); pass whatever they choose as `--max-runs N`. If they
+   have no opinion, 200 is a reasonable default and doesn't need separate
+   confirmation the way the window does.
+
+   Two things worth surfacing regardless of which window/cap is used:
    - `usage.low_confidence` in the output means the *earliest sampled run* was
      under a day old, not that the window/count was too small in general — a
      wide window on a quiet repo can still come back `low_confidence: true`.
    - A narrower window trades accuracy for speed: fewer days of a bursty repo
      can extrapolate to a very different monthly figure than a wider one. If
      you narrow the window, say so in the report, not just in this command.
-     The reverse also applies: a wide window (e.g. 300 days) is still capped
-     at 200 runs by default, so a busy repo may not actually get that much
-     history sampled — say so in the report if the window looks wider than
-     200 runs could plausibly cover.
+     The reverse also applies: if the user kept `--max-runs` at 200 and the
+     window looks wider than 200 runs could plausibly cover, say so in the
+     report — the sample may not reach as far back as the stated window
+     implies.
 
 2. **Build the comparison.**
    ```bash
