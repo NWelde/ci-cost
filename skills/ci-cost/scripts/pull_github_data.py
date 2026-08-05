@@ -7,6 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -18,6 +19,15 @@ API_ROOT = "https://api.github.com"
 # observed reproducibly against facebook/react's largest runs (183 jobs).
 # 50 stayed reliable in the same test.
 PER_PAGE = 50
+
+# Fetching each run's jobs is one API call per run (list_jobs_for_run), and
+# with --max-runs in the hundreds/thousands that's the actual bottleneck —
+# not GitHub's rate limit (5000/hr authenticated), but wall-clock time spent
+# waiting on each request one at a time. 10 concurrent requests is a
+# conservative number: GitHub doesn't publish a hard concurrency limit but
+# does throttle bursts via undocumented secondary rate limits, so this stays
+# well under anything likely to trip that.
+JOB_FETCH_CONCURRENCY = 10
 
 OS_NAME_BY_LABEL_PREFIX = {
     "ubuntu": "linux",
@@ -315,13 +325,28 @@ def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=200, label
         if earliest_run_at is None or created_at < earliest_run_at:
             earliest_run_at = created_at
 
-        for job in list_jobs_for_run(owner, repo, run["id"]):
-            duration = compute_job_duration_minutes(job)
-            if duration is None:
-                continue
-            runner_class = classify_runner_labels(job.get("labels") or [], aliases=label_aliases)
-            per_class_minutes[runner_class] += duration
-            job_count += 1
+    with ThreadPoolExecutor(max_workers=JOB_FETCH_CONCURRENCY) as executor:
+        pending_futures = {
+            executor.submit(list_jobs_for_run, owner, repo, run["id"]): run for run in runs
+        }
+        try:
+            for future in as_completed(pending_futures):
+                for job in future.result():
+                    duration = compute_job_duration_minutes(job)
+                    if duration is None:
+                        continue
+                    runner_class = classify_runner_labels(job.get("labels") or [], aliases=label_aliases)
+                    per_class_minutes[runner_class] += duration
+                    job_count += 1
+        except Exception:
+            # Fail loudly, same as the rest of this codebase's error handling
+            # (see UnrecognizedRunnerLabelError) — but don't let futures that
+            # haven't started yet burn more API-call budget on a sample that's
+            # going to error out anyway. Futures already in flight still run
+            # to completion; ThreadPoolExecutor has no hard-cancel for those.
+            for pending_future in pending_futures:
+                pending_future.cancel()
+            raise
 
     now = datetime.now(timezone.utc)
     if earliest_run_at is not None:
