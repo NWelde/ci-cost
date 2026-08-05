@@ -1,0 +1,214 @@
+{
+  "vendor": "runs-on",
+  "drafted_at": "2026-08-04",
+  "baseline_vendor": "github-actions",
+  "proposed_entry": {
+    "pricing_model": "self_hosted_compute_estimate",
+    "plan_tier": "Commercial Starter (annual license, cheapest tier; AWS compute billed by AWS at spot rates)",
+    "source_url": "https://runs-on.com/pricing/",
+    "snapshot_date": "2026-08-04",
+    "rates": {
+      "linux-x64-default": 0.0010,
+      "linux-x64-4-core": 0.0017,
+      "linux-x64-8-core": 0.0027,
+      "linux-x64-16-core": 0.0043,
+      "linux-x64-32-core": 0.0092,
+      "linux-x64-48-core": 0.0088,
+      "linux-x64-64-core": 0.0133,
+      "linux-x64-96-core": 0.0223,
+      "linux-arm64": 0.0009,
+      "linux-arm64-4-core": 0.0014,
+      "linux-arm64-8-core": 0.0023,
+      "linux-arm64-16-core": 0.0043,
+      "linux-arm64-32-core": 0.0066,
+      "linux-arm64-48-core": 0.0089,
+      "linux-arm64-64-core": 0.0114,
+      "linux-arm64-96-core": 0.0176,
+      "windows-x64": 0.0020,
+      "windows-x64-4-core": 0.0038,
+      "windows-x64-8-core": 0.0071,
+      "windows-x64-16-core": 0.0138,
+      "windows-x64-32-core": 0.0273,
+      "windows-x64-64-core": 0.0544,
+      "windows-x64-96-core": 0.0814
+    },
+    "runner_class_equivalents": {
+      "linux-x64-default": "m7i-flex.large, 2cpu, spot, generation=auto/best-price-perf",
+      "linux-x64-4-core": "m7i-flex.xlarge, 4cpu, spot, generation=auto/best-price-perf",
+      "linux-x64-8-core": "c7i-flex.2xlarge, 8cpu, spot, generation=auto/best-price-perf",
+      "linux-x64-16-core": "c7i-flex.4xlarge, 16cpu, spot, generation=auto/best-price-perf",
+      "linux-x64-32-core": "c7i-flex.8xlarge, 32cpu, spot, generation=auto/best-price-perf",
+      "linux-x64-48-core": "c7i-flex.12xlarge, 48cpu, spot, generation=auto/best-price-perf",
+      "linux-x64-64-core": "c7i-flex.16xlarge, 64cpu, spot, generation=auto/best-price-perf",
+      "linux-x64-96-core": "c7i.24xlarge, 96cpu, spot, generation=auto/best-price-perf",
+      "linux-arm64": "m8g.large, 2cpu, spot, generation=auto/best-price-perf",
+      "linux-arm64-4-core": "m8g.xlarge, 4cpu, spot, generation=auto/best-price-perf",
+      "linux-arm64-8-core": "c8g.2xlarge, 8cpu, spot, generation=auto/best-price-perf",
+      "linux-arm64-16-core": "c8g.4xlarge, 16cpu, spot, generation=auto/best-price-perf",
+      "linux-arm64-32-core": "c8g.8xlarge, 32cpu, spot, generation=auto/best-price-perf",
+      "linux-arm64-48-core": "c8g.12xlarge, 48cpu, spot, generation=auto/best-price-perf",
+      "linux-arm64-64-core": "c8g.16xlarge, 64cpu, spot, generation=auto/best-price-perf",
+      "linux-arm64-96-core": "c8g.24xlarge, 96cpu, spot, generation=auto/best-price-perf",
+      "windows-x64": "m8i.large, 2cpu, spot",
+      "windows-x64-4-core": "m8i.xlarge, 4cpu, spot",
+      "windows-x64-8-core": "m8i.2xlarge, 8cpu, spot",
+      "windows-x64-16-core": "c8i.4xlarge, 16cpu, spot",
+      "windows-x64-32-core": "c8i.8xlarge, 32cpu, spot",
+      "windows-x64-64-core": "c8i.16xlarge, 64cpu, spot",
+      "windows-x64-96-core": "c8i.24xlarge, 96cpu, spot",
+      "windows-arm64": null,
+      "macos": null
+    },
+    "notes": {
+      "linux-x64-default": "Runs-on prices are RunsOn's pass-through of the underlying AWS EC2 instance rate ('This is your AWS bill, not ours — RunsOn adds no markup'), for the 'auto · best price/perf' generation selection at spot pricing (both the page's default view). RunsOn also separately charges a flat annual license fee (from EUR 300/yr, tiered by monthly runner volume) that is not modeled here — this entry captures only the AWS compute leg.",
+      "windows-x64": "Confirmed 2026-08-04 by the maintainer manually selecting the 'windows' arch tab on the live pricing page and screenshotting the rendered table — the earlier scrape only captured the default x64/arm64/gpu tabs and missed this one since it's behind client-side tab state, not a separate URL. The Windows table has no 'generation' selector (shows 'n/a') and no 48cpu row, unlike the x64/arm64 tables.",
+      "windows-arm64": "The pricing page's arch filter has exactly four tabs — x64 (intel/amd), arm64, windows, gpu — with no separate Windows-ARM option, and the Windows tab's own instance list (m8i/c8i family) is x64-only. No Windows ARM offering exists anywhere on the page.",
+      "macos": "RunsOn's runner architecture filter lists only x64 (intel/amd), arm64, windows, and gpu — no macOS option appears anywhere on the pricing page."
+    }
+  },
+  "evidence": {
+    "linux-x64-default": {
+      "source_quote": "| 2cpu | m7i-flex.large | $0.0010 | $0.0060 | 6× | 3,074 | 2,269 | +35% |  (table caption: spot prices · us-east-1 · incl. 30GB gp3 @ 400 MB/s, under arch=x64 · intel/amd, generation=auto · best price/perf)",
+      "reasoning": "This is the default table for x64 arch, 'auto · best price/perf' generation, spot pricing. Its own 'GitHub / min' column reports $0.0060 for the 2cpu row, which matches this catalog's existing github-actions linux-x64-default rate of $0.006/min exactly, confirming 2cpu is the size ci-cost already treats as GitHub's unsized default Linux x64 runner.",
+      "confidence": "high"
+    },
+    "linux-x64-4-core": {
+      "source_quote": "| 4cpu | m7i-flex.xlarge | $0.0017 | $0.0120 | 7× | 3,074 | 2,269 | +35% |",
+      "reasoning": "Same table as linux-x64-default (x64, auto generation, spot); 4cpu row maps directly to the linux-x64-4-core sized class.",
+      "confidence": "high"
+    },
+    "linux-x64-8-core": {
+      "source_quote": "| 8cpu | c7i-flex.2xlarge | $0.0027 | $0.0220 | 8× | 3,038 | 2,269 | +34% |",
+      "reasoning": "Same table as linux-x64-default (x64, auto generation, spot); 8cpu row maps directly to the linux-x64-8-core sized class.",
+      "confidence": "high"
+    },
+    "linux-x64-16-core": {
+      "source_quote": "| 16cpu | c7i-flex.4xlarge | $0.0043 | $0.0420 | 10× | 3,038 | 2,269 | +34% |",
+      "reasoning": "Same table as linux-x64-default (x64, auto generation, spot); 16cpu row maps directly to the linux-x64-16-core sized class.",
+      "confidence": "high"
+    },
+    "linux-x64-32-core": {
+      "source_quote": "| 32cpu | c7i-flex.8xlarge | $0.0092 | $0.0820 | 9× | 3,038 | 2,269 | +34% |",
+      "reasoning": "Same table as linux-x64-default (x64, auto generation, spot); 32cpu row maps directly to the linux-x64-32-core sized class.",
+      "confidence": "high"
+    },
+    "linux-x64-48-core": {
+      "source_quote": "| 48cpu | c7i-flex.12xlarge | $0.0088 | — | — | 3,038 | — | — |",
+      "reasoning": "Same table as linux-x64-default (x64, auto generation, spot); 48cpu row maps directly to the linux-x64-48-core sized class. No GitHub comparison figure is given for this size (GitHub has no 48-core listing), but RunsOn's own rate is directly quoted.",
+      "confidence": "high"
+    },
+    "linux-x64-64-core": {
+      "source_quote": "| 64cpu | c7i-flex.16xlarge | $0.0133 | $0.1620 | 12× | 3,038 | 2,269 | +34% |",
+      "reasoning": "Same table as linux-x64-default (x64, auto generation, spot); 64cpu row maps directly to the linux-x64-64-core sized class.",
+      "confidence": "high"
+    },
+    "linux-x64-96-core": {
+      "source_quote": "| 96cpu | c7i.24xlarge | $0.0223 | $0.2520 | 11× | 3,010 | 2,269 | +33% |",
+      "reasoning": "Same table as linux-x64-default (x64, auto generation, spot); 96cpu row maps directly to the linux-x64-96-core sized class.",
+      "confidence": "high"
+    },
+    "linux-arm64": {
+      "source_quote": "| 2cpu | m8g.large | $0.0009 | $0.0050 | 6× | 1,947 | 1,874 | +4% |  (table caption: spot prices · us-east-1 · incl. 30GB gp3 @ 400 MB/s, under arch=arm64, generation=auto · best price/perf)",
+      "reasoning": "Default table for arm64 arch, 'auto · best price/perf' generation, spot pricing. Its 'GitHub / min' column reports $0.0050 for the 2cpu row, matching this catalog's existing github-actions linux-arm64 rate of $0.005/min, which supports treating 2cpu as the equivalent size for the unsized 'linux-arm64' class. Confidence is medium rather than high because GitHub's own linux-arm64 rate is itself a flat, core-count-unspecified figure in the catalog (unlike linux-x64-default, which the catalog explicitly documents as an upper-bound assumption) — so the '2cpu = default' equivalence rests on an inference from a number that is already somewhat ambiguous on the GitHub side.",
+      "confidence": "medium"
+    },
+    "linux-arm64-4-core": {
+      "source_quote": "| 4cpu | m8g.xlarge | $0.0014 | $0.0080 | 6× | 1,947 | 1,874 | +4% |",
+      "reasoning": "Same table as linux-arm64 (arm64, auto generation, spot); 4cpu row maps directly to the linux-arm64-4-core sized class — sized labels give an explicit core count, so there is no size-ambiguity here.",
+      "confidence": "high"
+    },
+    "linux-arm64-8-core": {
+      "source_quote": "| 8cpu | c8g.2xlarge | $0.0023 | $0.0140 | 6× | 1,932 | 1,874 | +3% |",
+      "reasoning": "Same table as linux-arm64 (arm64, auto generation, spot); 8cpu row maps directly to the linux-arm64-8-core sized class.",
+      "confidence": "high"
+    },
+    "linux-arm64-16-core": {
+      "source_quote": "| 16cpu | c8g.4xlarge | $0.0043 | $0.0260 | 6× | 1,932 | 1,874 | +3% |",
+      "reasoning": "Same table as linux-arm64 (arm64, auto generation, spot); 16cpu row maps directly to the linux-arm64-16-core sized class.",
+      "confidence": "high"
+    },
+    "linux-arm64-32-core": {
+      "source_quote": "| 32cpu | c8g.8xlarge | $0.0066 | $0.0500 | 8× | 1,932 | 1,874 | +3% |",
+      "reasoning": "Same table as linux-arm64 (arm64, auto generation, spot); 32cpu row maps directly to the linux-arm64-32-core sized class.",
+      "confidence": "high"
+    },
+    "linux-arm64-48-core": {
+      "source_quote": "| 48cpu | c8g.12xlarge | $0.0089 | — | — | 1,932 | — | — |",
+      "reasoning": "Same table as linux-arm64 (arm64, auto generation, spot); 48cpu row maps directly to the linux-arm64-48-core sized class. RunsOn's own rate is directly quoted even though GitHub has no comparable 48-core listing.",
+      "confidence": "high"
+    },
+    "linux-arm64-64-core": {
+      "source_quote": "| 64cpu | c8g.16xlarge | $0.0114 | $0.0980 | 9× | 1,932 | 1,874 | +3% |",
+      "reasoning": "Same table as linux-arm64 (arm64, auto generation, spot); 64cpu row maps directly to the linux-arm64-64-core sized class.",
+      "confidence": "high"
+    },
+    "linux-arm64-96-core": {
+      "source_quote": "| 96cpu | c8g.24xlarge | $0.0176 | — | — | 1,932 | — | — |",
+      "reasoning": "Same table as linux-arm64 (arm64, auto generation, spot); 96cpu row maps directly to the linux-arm64-96-core sized class.",
+      "confidence": "high"
+    },
+    "macos": {
+      "source_quote": "arch\\n\\nx64 · intel/amdarm64windowsgpu",
+      "reasoning": "The runner-pricing architecture filter on the page lists exactly four options — x64 (intel/amd), arm64, windows, and gpu — with no macOS entry, and no other section of the scraped page mentions macOS or Mac runners at all. RunsOn deploys entirely onto the customer's own AWS EC2 account, and AWS has no comparably flexible, per-second-billed Mac EC2 tier, consistent with the vendor offering none.",
+      "confidence": "high"
+    },
+    "windows-x64": {
+      "source_quote": "| 2cpu | m8i.large | $0.0020 | $0.0100 | 5× | (arch=windows tab, manually captured 2026-08-04)",
+      "reasoning": "Manually captured by selecting the 'windows' arch tab on the live page, since the scrape only rendered the default x64 tab. The table's own 'GitHub / min' column reports $0.0100 for the 2cpu row, matching this catalog's existing github-actions windows-x64 rate of $0.01/min exactly — same confirmation pattern used for linux-x64-default.",
+      "confidence": "high"
+    },
+    "windows-x64-4-core": {
+      "source_quote": "| 4cpu | m8i.xlarge | $0.0038 | $0.0220 | 6× | (arch=windows tab, manually captured 2026-08-04)",
+      "reasoning": "Same manually-captured Windows table as windows-x64; 4cpu row maps directly to the windows-x64-4-core sized class.",
+      "confidence": "high"
+    },
+    "windows-x64-8-core": {
+      "source_quote": "| 8cpu | m8i.2xlarge | $0.0071 | $0.0420 | 6× | (arch=windows tab, manually captured 2026-08-04)",
+      "reasoning": "Same manually-captured Windows table as windows-x64; 8cpu row maps directly to the windows-x64-8-core sized class.",
+      "confidence": "high"
+    },
+    "windows-x64-16-core": {
+      "source_quote": "| 16cpu | c8i.4xlarge | $0.0138 | $0.0820 | 6× | (arch=windows tab, manually captured 2026-08-04)",
+      "reasoning": "Same manually-captured Windows table as windows-x64; 16cpu row maps directly to the windows-x64-16-core sized class.",
+      "confidence": "high"
+    },
+    "windows-x64-32-core": {
+      "source_quote": "| 32cpu | c8i.8xlarge | $0.0273 | $0.1620 | 6× | (arch=windows tab, manually captured 2026-08-04)",
+      "reasoning": "Same manually-captured Windows table as windows-x64; 32cpu row maps directly to the windows-x64-32-core sized class.",
+      "confidence": "high"
+    },
+    "windows-x64-64-core": {
+      "source_quote": "| 64cpu | c8i.16xlarge | $0.0544 | $0.3220 | 6× | (arch=windows tab, manually captured 2026-08-04)",
+      "reasoning": "Same manually-captured Windows table as windows-x64; 64cpu row maps directly to the windows-x64-64-core sized class.",
+      "confidence": "high"
+    },
+    "windows-x64-96-core": {
+      "source_quote": "| 96cpu | c8i.24xlarge | $0.0814 | $0.5520 | 7× | (arch=windows tab, manually captured 2026-08-04)",
+      "reasoning": "Same manually-captured Windows table as windows-x64; 96cpu row maps directly to the windows-x64-96-core sized class. Note the Windows table has no 48cpu row, unlike x64/arm64.",
+      "confidence": "high"
+    },
+    "windows-arm64": {
+      "source_quote": "arch\\n\\nx64 · intel/amdarm64windowsgpu (four tabs total; Windows tab's own instance table lists only m8i/c8i x64 families)",
+      "reasoning": "The page's top-level arch filter has no separate Windows-ARM tab, and the Windows tab's own rendered instance table (m8i.large through c8i.24xlarge) is entirely x64. No Windows ARM offering appears anywhere on the page.",
+      "confidence": "high"
+    }
+  },
+  "needs_verification": [
+    {
+      "runner_class": "linux-arm64",
+      "issue": "The '2cpu = unsized linux-arm64 default' equivalence is inferred by matching the page's own 'GitHub / min' comparison column to this catalog's existing github-actions linux-arm64 rate ($0.005/min) — but that GitHub-side rate is itself a flat figure with no stated core count, so the match is an inference, not a vendor-confirmed size. Worth an independent check before trusting this row at high confidence."
+    },
+    {
+      "runner_class": null,
+      "issue": "Every rate in this draft is a SPOT price — the page's default toggle position (pricing: spot | on-demand). Spot instances can be reclaimed mid-job, which is a materially different risk profile than a guaranteed CI runner. The on-demand table is behind a client-side toggle that the Firecrawl scrape did not capture, so I could not compare or offer it as an alternative. Confirm whether spot is the right 'pay-as-you-go' baseline for this comparison, or whether the higher, guaranteed on-demand rate should be used instead."
+    },
+    {
+      "runner_class": null,
+      "issue": "All priced rows use the 'auto · best price/perf' generation selection, RunsOn's own default which auto-picks the cheapest AWS instance family per core count. Other generation tabs (6/7a/7i/8a/8i/8azn for x64; graviton2/3/4/5 for arm64) price the same core counts differently. If a customer's RunsOn config pins a specific generation, the real rate could differ from what's captured here."
+    },
+    {
+      "runner_class": null,
+      "issue": "RunsOn also charges a flat annual license fee (from EUR 300/yr, tiered by monthly runner volume, billed per legal entity) on top of the AWS compute cost. This self_hosted_compute_estimate entry captures only the AWS compute leg, per the archetype's rate fields — the license fee isn't modeled by any pricing archetype in this catalog and should not be assumed included in replay totals."
+    }
+  ]
+}
