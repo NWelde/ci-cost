@@ -728,3 +728,58 @@ class TestPublicRepoFreeTier:
         assert "3,000" in find(comparison, "github-actions")["included_minutes_note"]
         # disclosed only — the allowance is not deducted from the total
         assert comparison["current_vendor_monthly_cost"] == pytest.approx(6.0)
+
+
+# ---------------------------------------------------------------------------
+# Empty samples
+# ---------------------------------------------------------------------------
+
+class TestNoMeasuredUsage:
+    # Without this signal, a repo with no Actions history gets a full vendor
+    # table of $0.00 and reads as a working audit of a very cheap repo.
+    def test_empty_usage_is_flagged(self):
+        comparison = bc.build_comparison(build_usage(per_class={}), build_catalog())
+
+        assert comparison["usage"]["no_measured_usage"] is True
+
+    def test_all_zero_minutes_is_also_flagged(self):
+        profile = build_usage(per_class={"linux-x64-default": 0.0, "macos": 0.0})
+
+        assert bc.build_comparison(profile, build_catalog())["usage"]["no_measured_usage"] is True
+
+    def test_real_usage_is_not_flagged(self):
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        assert bc.build_comparison(profile, build_catalog())["usage"]["no_measured_usage"] is False
+
+    # Even a single class with minutes means something was measured.
+    def test_partial_zero_usage_is_not_flagged(self):
+        profile = build_usage(per_class={"linux-x64-default": 0.0, "macos": 5.0})
+
+        assert bc.build_comparison(profile, build_catalog())["usage"]["no_measured_usage"] is False
+
+    # It is a different claim from low_confidence: that one means there was
+    # usage but too little history to extrapolate from.
+    def test_it_is_independent_of_low_confidence(self):
+        comparison = bc.build_comparison(build_usage(per_class={}), build_catalog())
+
+        assert comparison["usage"]["no_measured_usage"] is True
+        assert comparison["usage"]["low_confidence"] is False
+
+    def test_run_count_is_reported_so_the_report_can_cite_it(self):
+        profile = build_usage(per_class={}, sampled_run_count=0)
+
+        assert bc.build_comparison(profile, build_catalog())["usage"]["sampled_run_count"] == 0
+
+    # A vendor's fixed monthly fee is charged regardless of usage, so it is
+    # the one non-zero row on an empty sample — exactly the number that makes
+    # an empty audit look like a real one.
+    def test_a_fixed_fee_still_shows_on_an_empty_sample(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+            "depot": per_minute_vendor({"linux-x64-default": 0.004}, base_monthly_cost=20.0),
+        })
+        comparison = bc.build_comparison(build_usage(per_class={}), catalog)
+
+        assert comparison["usage"]["no_measured_usage"] is True
+        assert find(comparison, "depot")["total_monthly_cost"] == pytest.approx(20.0)
