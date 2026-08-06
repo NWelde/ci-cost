@@ -1,0 +1,76 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+# A second push to the same branch makes the first run's result irrelevant.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9 is the floor the README advertises, 3.13 the current release.
+        # Testing only the middle would let either end break unnoticed —
+        # nothing else in this repo checks the version claim.
+        python-version: ["3.9", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # The skill itself is stdlib-only by design; pytest is the sole
+      # development dependency, so there is nothing to resolve or lock.
+      - name: Install pytest
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Run the test suite
+        run: python -m pytest tests/ -q
+
+  catalog:
+    name: pricing catalog
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # Catalog PRs are the one thing this repo merges routinely, and a
+      # malformed vendor entry is exactly the failure that would reach an
+      # audit as a wrong number rather than an error. Validate it on its own,
+      # so a catalog problem is not buried in a test summary.
+      - name: Validate the shipped pricing catalog
+        run: |
+          python -c "
+          import sys
+          sys.path.insert(0, 'skills/ci-cost/scripts')
+          import load_pricing_catalog as lpc
+          catalog = lpc.load_pricing_catalog('skills/ci-cost/references/pricing-catalog.json')
+          print(f\"catalog v{catalog['catalog_version']}: {len(catalog['vendors'])} vendors OK\")
+          "
+
+      - name: Validate every pending vendor draft
+        run: |
+          shopt -s nullglob
+          drafts=(maintainers/ci-cost/references/vendor-drafts/*.json)
+          if [ ${#drafts[@]} -eq 0 ]; then
+            echo "No pending vendor drafts."
+            exit 0
+          fi
+          for draft in "${drafts[@]}"; do
+            echo "::group::$draft"
+            python maintainers/ci-cost/scripts/validate_vendor_draft.py "$draft"
+            echo "::endgroup::"
+          done
