@@ -66,8 +66,8 @@ def load_usage_profile(path):
 def load_vendor_pricing(pricing_catalog_path, vendor):
     catalog = lpc.load_pricing_catalog(pricing_catalog_path)
     rate_table = lpc.get_vendor_rate_table(catalog, vendor)
-    snapshot_date = catalog["vendors"][vendor]["snapshot_date"]
-    return rate_table, snapshot_date, catalog["catalog_version"]
+    vendor_entry = catalog["vendors"][vendor]
+    return rate_table, vendor_entry["snapshot_date"], catalog["catalog_version"], vendor_entry
 
 
 def split_vendor_attributed_minutes(per_class_minutes):
@@ -96,7 +96,9 @@ def split_vendor_attributed_minutes(per_class_minutes):
     return priceable, vendor_attributed
 
 
-def compute_current_vendor_cost(usage_profile, rate_table, vendor):
+def compute_current_vendor_cost(
+    usage_profile, rate_table, vendor, base_monthly_cost=0, vendor_entry=None
+):
     per_class_minutes, vendor_attributed = split_vendor_attributed_minutes(
         usage_profile["per_class_minutes_monthly"]
     )
@@ -104,22 +106,33 @@ def compute_current_vendor_cost(usage_profile, rate_table, vendor):
     if missing_classes:
         raise MissingRateForRunnerClassError(missing_classes, vendor)
 
-    line_items = [
-        {
+    rate_table, free_classes = lpc.rate_table_for_repo_visibility(
+        vendor_entry or {}, rate_table, usage_profile.get("repo_visibility")
+    )
+
+    line_items = []
+    for runner_class, minutes in sorted(per_class_minutes.items()):
+        item = {
             "runner_class": runner_class,
             "monthly_minutes": minutes,
             "rate_per_minute": rate_table[runner_class],
             "monthly_cost": minutes * rate_table[runner_class],
         }
-        for runner_class, minutes in sorted(per_class_minutes.items())
-    ]
-    total_monthly_cost = sum(item["monthly_cost"] for item in line_items)
+        if runner_class in free_classes:
+            item["free_on_public_repo"] = True
+        line_items.append(item)
+    # A None base fee means one exists and can't be priced (see
+    # load_pricing_catalog.vendor_base_monthly_cost). It contributes nothing
+    # to the total, which the report then has to present as a floor.
+    usage_monthly_cost = sum(item["monthly_cost"] for item in line_items)
+    total_monthly_cost = usage_monthly_cost + (base_monthly_cost or 0)
     return line_items, total_monthly_cost, vendor_attributed
 
 
 def render_cost_report(
     usage_profile, line_items, total_monthly_cost, vendor, catalog_snapshot_date, catalog_version,
-    vendor_attributed=None,
+    vendor_attributed=None, base_monthly_cost=0, base_cost_note=None,
+    included_minutes_note=None,
 ):
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     lines = [
@@ -148,11 +161,39 @@ def render_cost_report(
             f"${item['rate_per_minute']:.4f} | ${item['monthly_cost']:.4f} |"
         )
     lines.append("")
+
+    # Without this, a public repo's report is a table of $0.0000 rows with
+    # nothing saying why, which reads as a broken audit rather than a free one.
+    if any(item.get("free_on_public_repo") for item in line_items):
+        lines.append(
+            f"Rows priced at $0.0000 are standard hosted runners, which {vendor} does not "
+            f"charge for on public repositories. This repository is public. Larger (sized) "
+            f"runners are billed on public repositories at their usual rate."
+        )
+        lines.append("")
+    if base_monthly_cost:
+        usage_monthly_cost = total_monthly_cost - base_monthly_cost
+        lines.append(f"Usage: ${usage_monthly_cost:.2f}/mo")
+        lines.append("")
+        lines.append(f"Fixed monthly fee: ${base_monthly_cost:.2f}/mo — {vendor}'s plan charges "
+                     "this regardless of usage.")
+        lines.append("")
     lines.append(f"**Total estimated monthly cost: ${total_monthly_cost:.2f}**")
     lines.append("")
+    if base_monthly_cost is None:
+        lines.append(
+            f"**This total covers usage only.** {vendor} also charges a fixed fee that this "
+            f"catalog cannot state as a single number: {base_cost_note} Treat the total above "
+            "as a floor, not a figure, and price the fee against your own situation."
+        )
+        lines.append("")
 
     if any(item["runner_class"] == "linux-x64-default" for item in line_items):
         lines.append(ASSUMED_LINUX_X64_DEFAULT_RATE_NOTE)
+        lines.append("")
+
+    if included_minutes_note:
+        lines.append(f"**Included minutes:** {included_minutes_note}")
         lines.append("")
 
     if vendor_attributed:
@@ -191,13 +232,20 @@ def main(argv=None):
     try:
         usage_profile = load_usage_profile(args.usage_profile)
         validate_usage_profile(usage_profile)
-        rate_table, catalog_snapshot_date, catalog_version = load_vendor_pricing(args.pricing_catalog, args.vendor)
+        rate_table, catalog_snapshot_date, catalog_version, vendor_entry = load_vendor_pricing(
+            args.pricing_catalog, args.vendor
+        )
+        base_monthly_cost = lpc.vendor_base_monthly_cost(vendor_entry)
         line_items, total_monthly_cost, vendor_attributed = compute_current_vendor_cost(
-            usage_profile, rate_table, args.vendor
+            usage_profile, rate_table, args.vendor,
+            base_monthly_cost=base_monthly_cost, vendor_entry=vendor_entry,
         )
         report = render_cost_report(
             usage_profile, line_items, total_monthly_cost, args.vendor, catalog_snapshot_date, catalog_version,
             vendor_attributed=vendor_attributed,
+            base_monthly_cost=base_monthly_cost,
+            base_cost_note=vendor_entry.get("base_cost_note"),
+            included_minutes_note=vendor_entry.get("included_minutes_note"),
         )
     except (OSError, json.JSONDecodeError, lpc.PricingCatalogError, MissingRateForRunnerClassError, UsageProfileParseError) as e:
         print(f"ci-cost: {e}", file=sys.stderr)
