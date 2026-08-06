@@ -63,6 +63,23 @@ def price_excluded_minutes_on_current_vendor(excluded_line_items, current_vendor
     return total
 
 
+def has_no_measured_usage(usage_profile):
+    """True when the sample found no billable runner minutes at all.
+
+    Distinct from low_confidence, which means the history sampled was too
+    short to extrapolate from. This means there was nothing to extrapolate:
+    the repo has no Actions runs in the window, or none that consumed
+    billable time. Without it, such a repo gets a full vendor table of $0.00
+    — plus any vendor's fixed monthly fee, which is charged regardless of
+    usage and so is the one non-zero row — and nothing anywhere says the
+    audit measured nothing. That reads as a working comparison rather than
+    an empty one.
+    """
+    return not any(
+        minutes > 0 for minutes in usage_profile["per_class_minutes_monthly"].values()
+    )
+
+
 def build_vendor_record(result, current_vendor_result, current_vendor, vendor_entry=None):
     excluded = [
         {"runner_class": item["runner_class"], "monthly_minutes": item["monthly_minutes"]}
@@ -180,7 +197,9 @@ def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VEND
         "usage": {
             "per_class_minutes_monthly": dict(usage_profile["per_class_minutes_monthly"]),
             "low_confidence": bool(usage_profile.get("low_confidence")),
+            "no_measured_usage": has_no_measured_usage(usage_profile),
             "sampled_days": usage_profile.get("sampled_days"),
+            "sampled_run_count": usage_profile.get("sampled_run_count"),
             "sampled_job_count": usage_profile.get("sampled_job_count"),
             "repo_visibility": usage_profile.get("repo_visibility"),
         },
