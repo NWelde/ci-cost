@@ -1,7 +1,10 @@
 name: tests
 
 on:
+  # Branch pushes are covered by their pull request; listing every push here
+  # too would run the whole matrix twice for each commit on an open PR.
   push:
+    branches: [master]
   pull_request:
 
 # A second push to the same branch makes the first run's result irrelevant.
