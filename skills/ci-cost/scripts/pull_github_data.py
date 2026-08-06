@@ -113,12 +113,36 @@ class UsageProfile:
     per_class_minutes_sampled: dict = field(default_factory=dict)
     per_class_minutes_monthly: dict = field(default_factory=dict)
 
+    @property
+    def measured_minutes(self):
+        """Minutes actually observed. The only figure here that is a fact."""
+        return sum(self.per_class_minutes_sampled.values())
+
+    @property
+    def extrapolation_factor(self):
+        """How far the measured minutes were stretched to reach a month.
+
+        Emitted rather than left implicit inside per_class_minutes_monthly,
+        because it is the single number that says how much of a monthly figure
+        was observed and how much was assumed. A 1.3-day sample carries a
+        factor near 23: every dollar downstream is that multiplier applied to
+        a day and a bit of history, and a report that prints the dollars
+        without the multiplier is presenting an assumption as a measurement.
+        """
+        return 30.0 / self.sampled_days if self.sampled_days else None
+
     def to_dict(self):
         return {
             "owner": self.owner,
             "repo": self.repo,
             "window_days": self.window_days,
             "sampled_days": round(self.sampled_days, 2),
+            "measured_minutes": round(self.measured_minutes, 2),
+            "extrapolation_factor": (
+                round(self.extrapolation_factor, 2)
+                if self.extrapolation_factor is not None
+                else None
+            ),
             "sampled_run_count": self.sampled_run_count,
             "sampled_job_count": self.sampled_job_count,
             "max_runs_used": self.max_runs_used,

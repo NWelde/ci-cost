@@ -102,13 +102,17 @@ directory. It tells you what cap it used and whether the sample actually reached
 as far back as the window you asked for. Nothing leaves your machine except the
 GitHub API calls for the repo being audited.
 
+**Every figure carries its basis.** Only the measured minutes are observed;
+monthly minutes are those times an extrapolation factor, and every dollar is
+those minutes times a catalog rate. A report states the multiplier next to the
+figure rather than in a closing caveat, and says so in the lead line when the
+sample is under a week.
+
 **A worked example** is committed at
-[`examples/react-audit.md`](examples/react-audit.md) — a real run against
-`facebook/react`, catalog v0.3.0. Its headline is deliberately unflattering:
-react's actual Actions spend is **$0.00/month** because it is a public
-repository, so every alternative would cost *more*. Had it been private, the same
-108,071 monthly minutes would model to **$648.43/month**. A tool that says "don't
-migrate, you're already free" is one to trust when it says the opposite.
+[`examples/react-audit.md`](examples/react-audit.md) — `facebook/react`, catalog
+v0.3.0: 4,712.9 minutes measured over 1.31 days, ×22.9 → 108,071 min/month,
+modeling to **$0.00** on GitHub Actions because the repo is public, or
+**$648.43/mo** had it been private.
 
 ## About the rates
 

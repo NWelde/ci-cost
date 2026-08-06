@@ -863,3 +863,61 @@ class TestUncertainRates:
         assert {i["runner_class"] for i in record["needs_verification"]} == {
             "linux-arm64", "windows-x64", "macos",
         }
+
+
+# ---------------------------------------------------------------------------
+# The basis travels with the figures
+# ---------------------------------------------------------------------------
+
+class TestExtrapolationBasisInComparison:
+    def _usage(self, **extra):
+        profile = build_usage(per_class={"linux-x64-default": 108071.27})
+        profile.update(extra)
+        return profile
+
+    def test_basis_fields_are_reported(self):
+        profile = self._usage(
+            sampled_days=1.31, measured_minutes=4712.9, extrapolation_factor=22.9,
+        )
+        usage = bc.build_comparison(profile, build_catalog())["usage"]
+
+        assert usage["measured_minutes"] == pytest.approx(4712.9)
+        assert usage["extrapolation_factor"] == pytest.approx(22.9)
+        assert usage["sampled_days"] == pytest.approx(1.31)
+
+    # A profile written before these fields existed still carries
+    # per_class_minutes_sampled and sampled_days, so the basis is recoverable
+    # rather than silently null.
+    def test_basis_is_derived_for_an_older_profile(self):
+        profile = self._usage(
+            sampled_days=1.31, per_class_minutes_sampled={"linux-x64-default": 4712.9},
+        )
+        usage = bc.build_comparison(profile, build_catalog())["usage"]
+
+        assert usage["measured_minutes"] == pytest.approx(4712.9)
+        assert usage["extrapolation_factor"] == pytest.approx(22.9, abs=0.01)
+
+    def test_missing_sampled_days_yields_no_factor_rather_than_dividing(self):
+        usage = bc.build_comparison(self._usage(), build_catalog())["usage"]
+
+        assert usage["extrapolation_factor"] is None
+
+    @pytest.mark.parametrize("days,expected", [(1.31, True), (6.9, True), (7.0, False), (30.0, False)])
+    def test_short_sample_threshold(self, days, expected):
+        profile = self._usage(sampled_days=days)
+
+        assert bc.build_comparison(profile, build_catalog())["usage"]["short_sample"] is expected
+
+    def test_short_sample_is_none_free_when_days_are_unknown(self):
+        assert bc.build_comparison(self._usage(), build_catalog())["usage"]["short_sample"] is False
+
+    # The stated basis must reproduce the headline, or a reader checking the
+    # arithmetic finds the report disagreeing with itself.
+    def test_basis_reproduces_the_monthly_minutes(self):
+        profile = self._usage(
+            sampled_days=1.31, per_class_minutes_sampled={"linux-x64-default": 4712.9},
+        )
+        usage = bc.build_comparison(profile, build_catalog())["usage"]
+
+        implied = usage["measured_minutes"] * usage["extrapolation_factor"]
+        assert implied == pytest.approx(108071.27, rel=0.01)
