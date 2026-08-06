@@ -218,6 +218,36 @@ unversioned and updates by reinstall from `master`.
 
 ### Changed
 
+- **2026-08-06** — **README repositioned around the cross-vendor question
+  rather than "what did your CI cost?"** Docs only; no behaviour change.
+
+  The old framing led with measuring current spend, which is the half of
+  this tool with a better substitute: GitHub's own billing page and usage
+  export report exactly what was charged, whereas `ci-cost` samples run
+  history against a cap and extrapolates to a month. Leading with an
+  estimate of a number the user can look up invited the fair objection that
+  they could find their minutes and do the multiplication themselves.
+
+  The README now leads with the part that has no substitute — replaying the
+  same usage through other vendors' mechanics — and adds a "Why not just
+  multiply minutes by a rate?" section naming the four ways that
+  multiplication goes wrong: an omitted fixed fee, a vendor that can't run
+  part of the workload, public-repo free tiers, and account-wide plan
+  allowances. Those are not hypotheticals — three of the four were live bugs
+  in this tool as recently as 2026-08-05 (see the entries above), which is
+  the argument for the guardrails existing at all. The section also states
+  plainly what `ci-cost` is *not*: a billing dashboard.
+
+  A **planned** roadmap item was added for importing a GitHub usage-export
+  CSV instead of sampling, which would remove the estimate from the
+  current-spend figure entirely. Explicitly marked not implemented — the
+  README describes shipped behaviour, and a roadmap entry is the only honest
+  place for it until it exists.
+
+  Also corrected: the Usage section still said the skill asks how many runs
+  to cap the sample at, which stopped being true when `--max-runs` became
+  auto-sized.
+
 - **2026-08-05** — **Skill always asks for the history window before
   sampling, instead of silently defaulting to 30 days.** Previously
   `SKILL.md` only overrode the default when the user happened to name a
