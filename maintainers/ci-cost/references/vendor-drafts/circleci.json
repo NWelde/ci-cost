@@ -7,6 +7,8 @@
     "plan_tier": "Performance (pay-as-you-go, non-negotiated)",
     "source_url": "https://circleci.com/pricing/",
     "snapshot_date": "2026-08-03",
+    "base_monthly_cost": null,
+    "base_cost_note": "Not yet established from the pricing page. This vendor's plan tier may carry a fixed monthly subscription on top of the usage rates drafted here; until someone confirms the amount from the page, it is recorded as unpriceable rather than as zero, so the vendor cannot be presented as cheapest on a usage-only total.",
     "credits_per_minute": {
       "linux-x64-default": 10
     },
@@ -18,7 +20,12 @@
   "evidence": {
     "linux-x64-default": {
       "source_quote": "Example: 30,000 credits at a rate of 10 credits per min (using Linux Medium) is 3,000 minutes.",
-      "reasoning": "This is the only credits-per-minute figure stated anywhere on the scraped pricing page. It appears in an FAQ example rather than in a rate table, and 'Linux Medium' is not one of the resource-class names the page's own tables use — those list '(x86) Docker / Medium', 'Linux VM / (x86) Remote Docker / Medium', and several Gen 2 / Gen 3 variants separately. Which of those families the 10 credits/min figure refers to is not stated. Mapping it to linux-x64-default because a 'medium' x86 Linux class is the closest analogue to GitHub's default ubuntu-latest runner, but the family ambiguity is unresolved.",
+      "reasoning": "This is the only credits-per-minute figure stated anywhere on the scraped pricing page. It appears in an FAQ example rather than in a rate table, and 'Linux Medium' is not one of the resource-class names the page's own tables use \u2014 those list '(x86) Docker / Medium', 'Linux VM / (x86) Remote Docker / Medium', and several Gen 2 / Gen 3 variants separately. Which of those families the 10 credits/min figure refers to is not stated. Mapping it to linux-x64-default because a 'medium' x86 Linux class is the closest analogue to GitHub's default ubuntu-latest runner, but the family ambiguity is unresolved.",
+      "confidence": "low"
+    },
+    "base_monthly_cost": {
+      "source_quote": "(none \u2014 the scraped pricing content did not establish a fixed monthly fee either way)",
+      "reasoning": "No line on the captured page states a platform/subscription fee or its absence. Recorded as unpriceable, not zero, so the gap is visible rather than silently favourable.",
       "confidence": "low"
     }
   },
@@ -38,6 +45,10 @@
     {
       "runner_class": null,
       "issue": "usd_per_credit 0.0006 is derived arithmetic, not a directly quoted rate: $15 / 25,000 credits, from 'Performance plan users may purchase additional credits at $15 for every 25,000 credits.' The Performance plan also includes 30,000 free credits/month, which this entry ignores - so low-volume repos will be overstated."
+    },
+    {
+      "runner_class": "base_monthly_cost",
+      "issue": "Confirm from the live pricing page whether this plan tier carries a fixed monthly subscription fee, and if so its amount. Set base_monthly_cost to that figure, or to 0 once verified there is none."
     }
   ]
 }
