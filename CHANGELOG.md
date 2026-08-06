@@ -152,11 +152,18 @@ unversioned and updates by reinstall from `master`.
 - **2026-08-06** — **CI runs on master are no longer cancelled by the next
   push.** The concurrency group used `cancel-in-progress: true` for every ref,
   which is right for a branch under active work and wrong for master: pushing a
-  follow-up commit killed the in-flight run for the one before it, leaving a
-  published commit with no verdict — observed immediately, when `55c198f` was
-  cancelled mid-run by the next push. Cancellation is now conditional on the
-  ref not being master, so every commit that lands gets a result while branch
-  pushes still supersede each other.
+  follow-up commit killed the run for the one before it, leaving a published
+  commit with no verdict — observed immediately, when `55c198f` was cancelled
+  by the next push.
+
+  The first attempt at this only set `cancel-in-progress` conditionally, and
+  did not work: `ef821ee` and `0f3e71f` were both cancelled afterwards, with
+  **zero jobs ever started**. `cancel-in-progress` governs runs that are
+  already executing; a run still *queued* when a newer one joins the same
+  concurrency group is superseded regardless, which a slow runner queue makes
+  easy to hit. The group itself now varies by SHA on master, so every commit
+  there gets its own group and is never replaced, while branch and PR runs keep
+  sharing a group per ref and still supersede each other.
 
 - **2026-08-06** — **CI no longer runs twice per commit on an open pull
   request.** `on: [push, pull_request]` fired both events for every branch
