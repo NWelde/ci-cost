@@ -1,193 +1,73 @@
 # ci-cost
 
-**An independent, vendor-agnostic cost approximator for CI.** What is your
-workload worth in dollars — on the runners you use now, and on everyone else's?
-
-`ci-cost` measures your repository's real GitHub Actions usage, then replays
-those exact minutes through every other vendor's pricing mechanics — including
-the fixed fees the pricing pages bury, and the vendors that cannot run your
-jobs at all.
-
-**It is not a billing tool.** GitHub already has one, and for "what was I
-charged last month" it is the source of truth. `ci-cost` exists for the two
-questions billing pages cannot answer:
-
-- **What would this same workload cost somewhere else?** Every vendor is priced
-  from one measured usage profile through its own pricing mechanics, so the
-  comparison varies by pricing model and never by workload.
-- **What is a CI speed improvement actually worth?** Minutes saved become
-  dollars saved — see [using it with `ci-speedup` and
-  `ci-score`](#using-it-with-ci-speedup-and-ci-score).
-
-**Vendor-agnostic on purpose.** `ci-cost` is not published by a CI vendor and
-does not have a preferred answer. Every vendor in the catalog — including the
-one whose ecosystem this is built for — is priced by the same rules, from the
-same measured minutes, and is subject to the same guardrails when its total
-would flatter it unfairly. A cost tool that puts its thumb on the scale is
-worth nothing, so this one doesn't.
-
-Nothing is estimated from guesswork, no numbers are invented by a language
-model, and nothing leaves your machine except the GitHub API calls for the repo
-you are auditing.
+An independent, vendor-agnostic **cost approximator** for CI. It answers the two
+questions a billing page cannot: what would this same workload cost on a
+different vendor, and what is a CI speed improvement worth in dollars.
 
 [![tests](https://github.com/NWelde/ci-cost/actions/workflows/tests.yml/badge.svg)](https://github.com/NWelde/ci-cost/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-stdlib%20only-brightgreen)
 
----
+## ci-cost: cross-vendor CI cost comparison
 
-## Contents
+`ci-cost` samples a repository's real GitHub Actions run history over the `gh`
+API, totals the measured minutes per runner class, and replays that one usage
+profile through **8 vendors' pricing mechanics** — per-minute, credit-based, and
+self-hosted compute estimate. Every vendor is priced from the same measured
+minutes, so a comparison varies by pricing model and never by workload.
 
-- [Using it with `ci-speedup` and `ci-score`](#using-it-with-ci-speedup-and-ci-score)
-- [Example: `facebook/react`](#example-facebookreact)
-- [Install](#install)
-- [Usage](#usage)
-- [Requirements](#requirements)
-- [How it works](#how-it-works)
-- [Reading the output](#reading-the-output)
-- [About the rates](#about-the-rates)
-- [What it does not do](#what-it-does-not-do)
-- [Roadmap](#roadmap)
-- [Repository layout](#repository-layout)
-- [Contributing a vendor rate](#contributing-a-vendor-rate)
-- [Development](#development)
-- [License](#license)
+**It is not a billing tool.** GitHub's billing page and usage export already
+report exactly what you were charged, and for that question they are the source
+of truth. `ci-cost` samples and extrapolates, which is an approximation of a
+number you can look up. The part with no substitute is the cross-vendor replay.
 
----
+**Three flags mark a total you should not read at face value**, because the
+cheapest-looking row is usually cheapest for a reason that isn't price:
+
+- **`is_like_for_like: false`** — the vendor cannot run part of the workload, so
+  its total silently excludes those minutes. A Linux-only host priced against an
+  iOS repo drops every macOS minute and sorts to the top while being unable to
+  build the app. Such a vendor is reported outside the ranking, with what those
+  minutes cost you today.
+- **`has_unmodeled_fees: true`** — a fixed fee exists that cannot be stated as
+  one number, so the total is a floor. RunsOn is the live case: its per-minute
+  rates are an AWS pass-through with no markup, while a tiered annual license fee
+  in euros sits outside the figure. Priceable fees *are* included — Depot's
+  $20/mo plan base is in its total, and totals are reported split as usage plus
+  base so a fee is visible rather than inferred.
+- **`has_uncertain_rates: true`** — whoever authored the entry was not confident
+  about a claim and recorded why. This one cuts both ways: a beta rate may rise,
+  but an uncertain *unavailable* mapping means the vendor may run **more** than
+  its exclusions say, understating it.
+
+Repository visibility is priced too — GitHub does not bill standard runners on
+public repos, so a "saving" there can be negative. Unrecognized runner labels
+fail loudly rather than being guessed at a plausible rate.
+
+**Vendor-agnostic on purpose.** `ci-cost` is not published by a CI vendor and has
+no preferred answer. Every vendor is priced by the same rules and subject to the
+same guardrails, including the one whose ecosystem this is built for.
 
 ## Using it with `ci-speedup` and `ci-score`
 
-`ci-cost` is built to sit alongside StarSling's CI skills —
-[`starslingdev/skills`](https://github.com/starslingdev/skills) — and
-deliberately does not overlap them:
+Built to sit alongside StarSling's CI skills in
+[`starslingdev/skills`](https://github.com/starslingdev/skills), and deliberately
+not overlapping them:
+[`ci-score`](https://github.com/starslingdev/skills/tree/main/skills/ci-score)
+grades CI *configuration*;
+[`ci-speedup`](https://github.com/starslingdev/skills/tree/main/skills/ci-speedup)
+finds what makes CI *slow*; `ci-cost` prices it. The routing is mutual — each
+skill's frontmatter names the others — and nothing is coupled.
 
-| You want to know | Use |
-|---|---|
-| Is my CI config healthy? What should I fix? | [`ci-score`](https://github.com/starslingdev/skills/tree/main/skills/ci-score) — grades workflow YAML against eleven pass/fail best-practice checks |
-| Where is my CI slow, and what would speed it up? | [`ci-speedup`](https://github.com/starslingdev/skills/tree/main/skills/ci-speedup) — audits ~60 optimization patterns and reports the wall-clock and runner-minute savings of each |
-| What does that cost, and what would it cost elsewhere? | **`ci-cost`** |
-
-The routing is mutual: `ci-score` sends speed questions to `ci-speedup`, both
-send cost questions away, and `ci-cost`'s own frontmatter names the other two.
-Nothing is coupled — each skill runs standalone, and `ci-cost` reads no output
-from either.
-
-### Why the three fit together
-
-`ci-speedup` already reports its findings in **runner-minutes saved**.
-`ci-cost` is the only one of the three that turns minutes into dollars. That
-makes the handoff direct in both directions:
-
-**Before an optimization pass — `ci-cost` says where the money is.** The
-comparison breaks spend down per runner class, and runner classes are not
-equally worth optimizing. macOS bills at $0.062/min against Linux's $0.006 —
-**10× more per minute**. On a repo where macOS is 30% of minutes but 80% of
-spend, a minute saved on a macOS job is worth ten saved on a Linux one. A
-duration-ranked target list and a value-ranked one are not the same list, and
-only the second one tells you what to fix first if the goal is spend.
-
-**After a pass — `ci-cost` prices what was saved.** Feed the minutes
-`ci-speedup` removed back through the same deterministic arithmetic. "We cut
-runner-minutes 40%" is an engineering result; "that's $180/month" is the
-version that survives contact with a budget.
-
-```
-ci-score    →  finds what's misconfigured
-ci-cost     →  ranks the workload by spend, not duration
-ci-speedup  →  removes minutes from the expensive jobs
-ci-cost     →  prices the minutes that went away
-```
-
-And the question none of them answers on its own: once the workload is as small
-as it is going to get, **is it on the right runners?** That is the cross-vendor
-replay, and it is why `ci-cost` prices every vendor by the same rules —
-including StarSling's own — rather than arguing for a destination.
-
----
-
-## Example: `facebook/react`
-
-A real audit, run 2026-08-06 against pricing catalog **v0.3.0**.
-
-A 2-day window was requested; the sample reached back **1.31 days**, drawn from
-**200 workflow runs and 3,952 jobs**, all of it default Linux x64
-(`linux-x64-default`). That is **4,712.9 measured minutes**, extrapolating to
-**108,071.27 minutes per month**.
-
-**react's actual GitHub Actions spend: $0.00/month.** It is a public
-repository, and GitHub does not charge for standard hosted runners on public
-repos — `ci-cost` detects this and prices it accordingly. The comparison below
-is therefore not a savings analysis: every alternative would cost *more* than
-what react pays today. That is the honest result, and the tool reports it
-rather than inventing a migration case.
-
-The same measured minutes replayed through the rest of the catalog:
-
-| Vendor | Modeled monthly cost | Pricing-model basis | Plan tier assumed | Catalog snapshot |
-|---|---:|---|---|---|
-| **GitHub Actions** *(current)* | **$0.00** | per-minute by runner class | Team (pay-as-you-go) | 2026-08-02 |
-| runs-on ⚠ | $108.07 | self-hosted compute estimate | Commercial Starter (annual license; AWS compute at spot rates) | 2026-08-04 |
-| ubicloud | $172.91 | per-minute by runner class | Premium Runners (pay-as-you-go) | 2026-08-04 |
-| blacksmith | $432.29 | per-minute by runner class | Pay-as-you-go | 2026-08-04 |
-| starsling | $432.29 | per-minute by runner class | Usage-based (pay-as-you-go) | 2026-08-03 |
-| warpbuild | $432.29 | per-minute by runner class | Cloud Runners (pay-as-you-go) | 2026-08-04 |
-| depot | $452.29 | per-minute by runner class | Developer ($20/mo base + overage) | 2026-08-04 |
-| gitlab-ci | $1,080.71 | per-minute by runner class | SaaS hosted runners + compute-minutes add-on | 2026-08-03 |
-
-Every vendor came back `is_like_for_like: true` — react's sampled CI is 100%
-default Linux x64, a class the whole catalog prices — so nothing is excluded
-for lack of coverage. On a repo that also built macOS or Windows, several of
-these rows would drop out of the ranking entirely.
-
-Four things worth reading off this table, because they are exactly what a
-by-hand calculation gets wrong:
-
-**⚠ `runs-on`'s $108.07 is not a total.** It carries
-`has_unmodeled_fees: true`: the figure is its AWS compute leg only, priced at
-spot, and RunsOn separately charges a tiered annual license fee denominated in
-euros that no single dollar figure states honestly. It is also a
-`self_hosted_compute_estimate` — that is your own AWS bill for infrastructure
-you operate, not a hosted price like the rows beneath it. It sorts cheapest
-and is not the answer to "what's cheapest".
-
-**`depot`'s $452.29 is $432.29 of minutes plus a $20.00/mo plan base.** The
-per-minute rate alone would have put it level with blacksmith, starsling and
-warpbuild at $432.29.
-
-**`ubicloud` at $172.91 is genuinely that cheap, and the catalog is
-conservative about it.** Its rate works out to $0.0008/vCPU/min, flat across
-every tier from 2 to 30 vCPU — 2.5× under the $0.0020 that blacksmith, depot,
-starsling and warpbuild have all converged on. The entry also uses ubicloud's
-current Premium rate rather than the cheaper Standard tier it deprecated in
-June 2026, so the number errs high. Worth knowing: ubicloud is Linux-only, and
-it has already raised this price once.
-
-**The counterfactual matters more than the ranking here.** Had react been a
-private repo, the same usage would model to $648.43/month on GitHub Actions —
-which is what makes the third-party columns worth reading at all.
-
-Finally, GitHub bills default non-sized Linux x64 at either $0.002/min or
-$0.006/min depending on account type. The job data does not say which applies,
-and the catalog assumes the higher rate, so the counterfactual above is an
-upper bound.
-
-> **What the report does *not* say.** Four of these vendors carry
-> `has_uncertain_rates: true` — beta tiers, a runner class matched to the
-> nearest available size, and three of Depot's classes mapped unavailable where
-> its own page suggests otherwise. Not one of those flagged classes is a class
-> react runs, so a correct report for this repo mentions none of them. The
-> flags are in `comparison.json` either way; surfacing a macOS caveat to a
-> Linux-only repo is noise, and the skill is required to filter on relevance.
-
-> **Note the sampling caveat.** The audit asked for 2 days and got 1.31,
-> because the auto-sized run cap (200) was reached first — the profile records
-> `window_possibly_truncated: true` and the report is required to say so. A
-> monthly figure extrapolated from 1.31 days of a bursty repo is a rough
-> projection, not a measurement. This is the weakest link in the pipeline, and
-> the reason [importing billed minutes](#roadmap) is on the roadmap.
-
----
+`ci-speedup` already reports findings in **runner-minutes saved**, and `ci-cost`
+is the only one of the three that turns minutes into dollars. That makes the
+handoff direct in both directions. **Before** an optimization pass, `ci-cost`
+ranks the workload by spend rather than duration: macOS bills at $0.062/min
+against Linux's $0.006, so the slowest job is frequently not the costliest one.
+**After** a pass, it prices the minutes that went away — "we cut runner-minutes
+40%" is an engineering result; "that's $180/month" is the version that survives
+contact with a budget.
 
 ## Install
 
@@ -196,258 +76,104 @@ npx skills add NWelde/ci-cost
 ```
 
 Select your agent (Claude Code, Codex, Cursor, …) and an install scope. The
-[`skills`](https://github.com/vercel-labs/skills) CLI is fetched fresh through
-`npx`, so you always get its latest version. Reinstall to pick up a newer
-pricing catalog.
+[`skills`](https://github.com/vercel-labs/skills) CLI (built by Vercel) is
+fetched fresh via `npx`, so you always get its latest version. Reinstall to pick
+up a newer pricing catalog.
 
-## Usage
+Then invoke it with your agent:
 
-Ask your agent for a CI cost audit in plain language, or invoke the skill
-directly:
-
-```
+```bash
+# Claude Code
 /ci-cost
 ```
 
-It will ask which repository to audit and how many days of history to sample,
-size the run cap to the repo's own activity, then run the pipeline and write
-the report — telling you what cap it used and whether the sample actually
-reached back as far as the window you asked for.
+## First run
 
-The scripts are also a normal CLI, usable with no agent in the loop:
+**Requirements:**
 
-```bash
-# 1. sample real usage (7-day window, up to 1000 runs)
-python3 skills/ci-cost/scripts/pull_github_data.py facebook/react \
-    --window-days 7 --max-runs 1000 --output usage-profile.json
+- An authenticated **GitHub CLI** (`gh auth login`), or a `GITHUB_TOKEN` /
+  `GH_TOKEN` in the environment. Read access to the repo's Actions data is
+  enough. An environment token wins over `gh` when both are present.
+- **`python3` (3.9 or newer)**. Every script is stdlib-only — nothing to install.
 
-# 2. price it against every vendor in the catalog
-python3 skills/ci-cost/scripts/build_comparison.py usage-profile.json \
-    --current-vendor github-actions --output comparison.json
-```
+**What it does:** it asks which repository to audit and how much history to
+sample, sizes the run cap to that repo's own activity, then samples run history,
+prices it, and writes a report to `./ci-cost-report.md` in your working
+directory. It tells you what cap it used and whether the sample actually reached
+as far back as the window you asked for. Nothing leaves your machine except the
+GitHub API calls for the repo being audited.
 
-`comparison.json` is the whole result: per-vendor totals, per-runner-class line
-items, plan tiers, snapshot dates, and coverage flags.
-
-> **Window vs. sample.** `--window-days` is what you *ask for*; `--max-runs` is
-> what you actually *get*. On a busy repo the run cap is hit long before the
-> window is — 200 runs of `facebook/react` covers about a day and a half, not
-> ten days. The usage profile always reports the true `sampled_days`, and the
-> report is required to state it. Raise `--max-runs` to genuinely widen the
-> window.
-
-## Requirements
-
-- **Python 3.9+** — no packages to install. Every script is stdlib-only.
-- **An authenticated `gh`** (`gh auth login`), or a `GITHUB_TOKEN` /
-  `GH_TOKEN` in the environment. The audit reads your repo's real run history;
-  without it there are no measured minutes and therefore no cost. An
-  environment token wins over `gh` when both are present, so exporting one is
-  how you pick a specific identity.
-
-## How it works
-
-```
-GitHub REST API  ──►  pull_github_data.py        measured minutes per runner class
-                            │                     (usage-profile.json)
-                            ▼
-pricing-catalog.json ──►  compute_current_vendor_cost.py   what you pay today
-                            │
-                            ▼
-                      replay_cross_vendor_cost.py    same usage, other vendors'
-                            │                        pricing mechanics
-                            ▼
-                      build_comparison.py        comparison.json
-                            │
-                            ▼
-                      SKILL.md (the agent)       prose report
-```
-
-The cost path is **deterministic plain Python**. Given a usage profile and a
-pinned catalog version, the computed comparison is byte-identical every time,
-and every figure traces back to a catalog entry. The agent layer on top only
-interprets facts that are already computed — it never produces, adjusts, or
-fills in a number.
-
-That split exists because *which* fact matters depends on the repo: a vendor
-with no macOS runners is the headline for an iOS project and noise for a
-Linux-only one. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for exactly where the
-deterministic/LLM boundary sits.
-
-Unrecognized runner labels **fail loudly** ("add it to the catalog") rather than
-being silently guessed at a plausible rate. A narrow, human-confirmed alias file
-exists for repos with non-standard label naming; it is an escape hatch, not a
-relaxation of that rule.
-
-## Reading the output
-
-A report opens with your measured monthly spend and the cheapest alternative
-**that can actually run your workload**, then the full comparison table —
-vendor, modeled monthly cost, pricing-model basis, plan tier assumed, catalog
-snapshot date. A complete worked example is above, and the full agent-written
-report for the same audit is in
-[`examples/react-audit.md`](examples/react-audit.md).
-
-Table ordering is by modeled cost, for stable output. **It is a sort, not a
-ranking**, because three separate flags mark a total that is less trustworthy
-than the number alone suggests. Read all three before calling anything cheapest.
-
-**`is_like_for_like: false` — the vendor cannot run part of your workload.**
-Vendors differ in what they *offer*, not just what they charge. A Linux-only
-vendor priced against an iOS repo produces a total that excludes every macOS
-minute — it looks like the cheapest option while being unable to build the app.
-`ci-cost` never presents such a vendor as an alternative: it reports what the
-vendor can't run, and what those minutes cost you today, in its own section
-outside the ranking.
-
-**`has_unmodeled_fees: true` — the total is a floor, not a figure.** The vendor
-charges a fixed fee the catalog can't state as a single number. RunsOn is the
-live case: its per-minute rates are an AWS pass-through with no markup, which
-makes it the cheapest row in most tables, while a tiered annual license fee in
-euros sits outside the total. Such a vendor stays in the table — its usage leg
-is real — but never as a bare "cheapest". Totals are reported split, as
-`usage_monthly_cost` plus `base_monthly_cost`, so a plan fee is something you
-see rather than infer.
-
-**`has_uncertain_rates: true` — a claim in that entry is flagged unverified.**
-Whoever authored the entry was not confident about something and recorded it;
-`needs_verification` names each claim and why. This one cuts both ways. A beta
-tier's rate may rise — but an uncertain *unavailable* mapping means the vendor
-may run **more** than its exclusions say, so the total can understate it. Three
-of Depot's classes are exactly that: mapped unavailable while Depot's own page
-lists macOS runners as a plan feature. A report only raises an issue whose
-runner class your repo actually uses; the rest stay in the JSON.
+**A worked example** is committed at
+[`examples/react-audit.md`](examples/react-audit.md) — a real run against
+`facebook/react`, catalog v0.3.0. Its headline is deliberately unflattering:
+react's actual Actions spend is **$0.00/month** because it is a public
+repository, so every alternative would cost *more*. Had it been private, the same
+108,071 monthly minutes would model to **$648.43/month**. A tool that says "don't
+migrate, you're already free" is one to trust when it says the opposite.
 
 ## About the rates
 
 Vendor pricing ships as a **frozen, versioned snapshot**
-(`skills/ci-cost/references/pricing-catalog.json`) — never fetched live at run
-time. That is deliberate: it is what makes the arithmetic reproducible.
+(`skills/ci-cost/references/pricing-catalog.json`), never fetched live. That is
+what makes the arithmetic reproducible: a pinned catalog version plus a usage
+profile always produce the same figures, and every number traces to a catalog
+entry. Determinism is a claim about the math, not about the rates — and not about
+the prose, which an agent writes.
 
 The trade is that rates go stale. **Every report prints its catalog version and
 per-vendor snapshot dates, and tells you to verify against the vendor's current
-pricing page before acting on any number.** Reinstall to pick up a newer
-catalog.
+pricing page before acting on any number.** Every rate is hand-verified against
+the live page before it lands, mapped to that vendor's own equivalent, with a
+source quote recorded behind it — some are only visible behind a vCPU slider or a
+client-side tab and were read off by hand.
 
-Determinism is a claim about the math, not about the rates — and not about the
-prose. The computed table is reproducible; the wording of an agent-written
-report is not.
+Catalog **v0.3.0** prices `github-actions`, `gitlab-ci`, `starsling`,
+`warpbuild`, `ubicloud`, `depot`, `blacksmith` and `runs-on`.
 
-Every rate is hand-verified against the vendor's live pricing page before it
-lands, with each runner class mapped to that vendor's own equivalent and a
-source quote recorded behind the number. Some rates are only visible behind a
-vCPU slider or a client-side tab and were read off by hand. See
-[contributing a vendor rate](#contributing-a-vendor-rate).
+**Out of scope:** enterprise or negotiated pricing; per-seat vendors (a seat cost
+is not a function of measured usage); multi-repo aggregation; migration effort;
+and subtracting a plan's included minutes, which belong to the whole account
+rather than one repo and are disclosed instead. `ci-cost` ranks on modeled cost
+alone — speed, reliability, support and coverage breadth sit outside the model,
+and any of them can outweigh the dollar figure.
 
-Catalog **v0.3.0** currently prices 8 vendors: `github-actions`, `gitlab-ci`,
-`starsling`, `warpbuild`, `ubicloud`, `depot`, `blacksmith`, `runs-on`.
+## Learn more
 
-## What it does not do
+- [`skills/ci-cost/SKILL.md`](skills/ci-cost/SKILL.md): the full skill contract —
+  what the agent may and may not do with a computed figure.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): how the pieces fit and exactly where the
+  deterministic/LLM boundary sits. The cost path is plain Python; the agent layer
+  only interprets facts already computed and never produces or adjusts a number.
+- [`skills/ci-cost/references/pricing-catalog.json`](skills/ci-cost/references/pricing-catalog.json):
+  the versioned rate catalog itself.
+- [`examples/react-audit.md`](examples/react-audit.md): a real report, unedited.
+- [`CHANGELOG.md`](CHANGELOG.md): the decision history, including which earlier
+  design decisions were reversed and why.
 
-- **It is not a billing tool.** It approximates cost from sampled run history;
-  it does not read your invoice. For what you were actually charged, GitHub's
-  billing page and usage export are the source of truth.
-- **It does not tell you to migrate.** It reports the cost difference. Whether
-  a saving justifies changing CI provider depends on things a tool can't see.
-- **It does not estimate migration effort.**
-- **It does not make your CI faster.** This is a spend audit, not a performance
-  or best-practice review — use `ci-speedup` for the first and `ci-score` for the
-  second, and see [using it with them](#using-it-with-ci-speedup-and-ci-score).
-- **It does not rank vendors on anything but modeled cost.** Speed, reliability,
-  support and coverage breadth are all outside the model, and any of them can
-  matter more than the dollar figure. A cheaper vendor here is cheaper, not
-  better.
-- **It does not cover enterprise or negotiated pricing** — only public,
-  standard pay-as-you-go tiers, the only rates publicly knowable.
-- **It does not aggregate across repos.** One repository per audit.
-- **It does not price per-seat vendors.** A per-seat cost depends on team size,
-  which measured usage cannot observe.
-- **It does not subtract a plan's included minutes.** The allowance belongs to
-  the account and is shared across every repo under it; a one-repo audit can't
-  see how much of it the others consumed. The report says the allowance exists
-  and that the total does not net it out.
-- **It does not price every fixed fee.** Where a vendor's platform fee is
-  tiered, ranged, or non-USD, the catalog records it as unpriceable rather than
-  guessing. That vendor's total covers usage only, is flagged
-  `has_unmodeled_fees`, and cannot be presented as the cheapest option.
+**Roadmap.** v1 measures usage from GitHub Actions only; every other vendor is a
+replay target. v2 aims to sample other providers as a *source*. Also planned:
+importing a GitHub usage-export CSV instead of sampling, which would replace the
+extrapolation with exact billed minutes.
 
-## Roadmap
+## For maintainers
 
-**v1** measures usage from **GitHub Actions only** — that is the one source
-`pull_github_data.py` samples. Every other vendor in the catalog is a
-cross-vendor *replay target*: your GitHub Actions usage priced under their
-pricing mechanics, not usage measured directly from their platform.
-
-**v2** aims to make that symmetric: sampling usage directly from other CI
-providers — GitLab CI, CircleCI — as a *source*, not just a replay target, so
-the audit works for repos that don't run on GitHub Actions at all.
-
-**Planned: import billed minutes instead of sampling them.** Sampling is the
-weakest link in the pipeline — it walks recent run history, stops at a run cap,
-and extrapolates to a month, so the current-spend figure is an estimate of a
-number GitHub already knows exactly. Accepting a GitHub usage-export CSV as an
-alternative input would replace that estimate with the real billed minutes,
-remove the run cap and window questions entirely, and let the cross-vendor
-replay — the part with no substitute — run on exact figures. Not implemented
-yet; sampling is currently the only input.
-
-## Repository layout
-
-```
-skills/ci-cost/          the installable skill — this is what ships
-  SKILL.md
-  scripts/               stdlib-only, runnable and tested without an LLM
-  references/            the versioned pricing catalog
-
-maintainers/ci-cost/     catalog authoring; never copied into an install
-  SKILL.md               the add-vendor skill
-  scripts/               scraping, draft validation, catalog PRs
-
-tests/                   flat, one test module per feature
-examples/                a real report, kept for reference
-```
-
-Everything under `maintainers/` is for whoever keeps the pricing catalog
-current. It is deliberately excluded from what users install —
-`open_vendor_pr.py` opens pull requests against *this* repo, which would make no
-sense on yours.
-
-## Contributing a vendor rate
-
-Adding a vendor should be a contained pull request to the catalog, not a code
-change.
-
-Rates are hand-verified against the vendor's live pricing page before they land.
-The `add-vendor` skill scrapes a page and proposes a runner-class mapping, but
-it writes a *draft* under `maintainers/ci-cost/references/vendor-drafts/` and
-opens a PR carrying the source quote behind every rate — it never edits the
-catalog directly. A number reaches the catalog only after a person has checked
-it.
-
-Bug reports and vendor-rate corrections are both welcome as issues; please
-include the pricing-page URL and the date you read it.
-
-## Development
+Catalog authoring lives under [`maintainers/ci-cost/`](maintainers/ci-cost/) and
+is never copied into an install — `open_vendor_pr.py` opens pull requests against
+*this* repo, which would make no sense on yours. Adding a vendor is a contained
+pull request to the catalog, not a code change: the `add-vendor` skill scrapes a
+pricing page and proposes a mapping, but writes a *draft* and opens a PR carrying
+the source quote behind every rate. A number reaches the catalog only after a
+person has checked it.
 
 ```bash
-python3 -m pytest tests/ -q
+python3 -m pytest tests/ -q                                    # 588 tests, no build step
+uv run --python 3.9 --with pytest python -m pytest tests/ -q   # the CI floor
 ```
 
-Stdlib-only, so there is no build, bundle, or lint step.
-
-CI runs on every push and pull request
-([`.github/workflows/tests.yml`](.github/workflows/tests.yml)): the suite on
-Python 3.9 and 3.13 — the ends of the advertised support range, so neither can
-break unnoticed — plus a separate job that loads `pricing-catalog.json` and
-validates every pending vendor draft. That second job exists because catalog
-PRs are the one thing this repo merges routinely, and a malformed vendor entry
-would otherwise surface as a wrong number in someone's audit rather than an
-error.
-
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for how the pieces fit and
-[`CHANGELOG.md`](CHANGELOG.md) for the decision history — including which
-earlier design decisions were reversed and why.
+CI runs the suite on Python 3.9 and 3.13 plus a catalog-validation job, on every
+push to `master` and every pull request
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
 
 ## License
 
-[MIT](LICENSE) © Nathan Beyene
+[MIT](LICENSE)
