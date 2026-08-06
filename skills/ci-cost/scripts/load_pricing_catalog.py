@@ -12,12 +12,35 @@ import math
 #         "plan_tier": "...",
 #         "source_url": "...",
 #         "snapshot_date": "YYYY-MM-DD",
+#         "base_monthly_cost": <$/month> | null,    # required, see below
+#         "base_cost_note": "...",                  # required iff base is null
 #         <rate fields, which depend on pricing_model — see below>,
+#         "standard_runners_free_for_public_repos": true,  # optional
+#         "included_minutes_note": "...",           # optional
 #         "runner_class_equivalents": {...},        # optional, see below
 #         "notes": {"<runner_class>": "...", ...}   # optional
 #       }
 #     }
 #   }
+#
+# "base_monthly_cost" is the vendor's fixed monthly charge before a single
+# minute is run — a platform fee, a subscription floor, an amortized license.
+# It is required rather than optional, and the three states are distinct in
+# the same way runner_class_equivalents' are:
+#
+#   0      verified: this vendor charges nothing before usage
+#   <n>    verified: this much every month regardless of usage
+#   null   a fee exists and cannot be reduced to one number — the vendor's
+#          total prices only the usage leg, and 'base_cost_note' must say
+#          what the unmodeled fee is
+#
+# Omitting the field is not a fourth state meaning "probably zero"; it fails
+# validation, because "nobody checked" reads identically to "verified free"
+# in a total and the difference is the whole point. RunsOn is the case that
+# forced this: its per-minute rates are a pass-through of AWS spot pricing
+# with no markup, which makes it the cheapest vendor in the table by a wide
+# margin, while it separately charges a tiered annual license fee in euros
+# that no single dollar figure honestly captures.
 #
 # The rate fields differ per pricing_model, so that a credit-priced vendor's
 # arithmetic stays visible in the catalog instead of being pre-multiplied
@@ -60,8 +83,12 @@ ALLOWED_PRICING_MODELS = {
     "self_hosted_compute_estimate",
 }
 
-REQUIRED_VENDOR_FIELDS = ("pricing_model", "plan_tier", "source_url", "snapshot_date")
-REQUIRED_STRING_VENDOR_FIELDS = REQUIRED_VENDOR_FIELDS
+REQUIRED_VENDOR_FIELDS = (
+    "pricing_model", "plan_tier", "source_url", "snapshot_date", "base_monthly_cost",
+)
+# base_monthly_cost is required but is a number or null, not a string, so the
+# string-shape check covers a subset of the required fields rather than all.
+REQUIRED_STRING_VENDOR_FIELDS = ("pricing_model", "plan_tier", "source_url", "snapshot_date")
 REQUIRED_CATALOG_STRING_FIELDS = ("catalog_version", "disclaimer")
 
 # Which field holds the per-runner-class rate mapping, per archetype. Every
@@ -159,10 +186,67 @@ def validate_vendor_entry(vendor_name, vendor, path):
             vendor_name, vendor["runner_class_equivalents"], rate_table, rate_field, path
         )
 
+    validate_base_monthly_cost(vendor_name, vendor, path)
+
+    if "standard_runners_free_for_public_repos" in vendor and not isinstance(
+        vendor["standard_runners_free_for_public_repos"], bool
+    ):
+        raise PricingCatalogError(
+            f"Vendor {vendor_name!r} in {path}: 'standard_runners_free_for_public_repos' must be "
+            f"true or false, got {vendor['standard_runners_free_for_public_repos']!r}."
+        )
+
+    if "included_minutes_note" in vendor and (
+        not isinstance(vendor["included_minutes_note"], str) or not vendor["included_minutes_note"].strip()
+    ):
+        raise PricingCatalogError(
+            f"Vendor {vendor_name!r} in {path}: 'included_minutes_note' must be a non-empty string, "
+            f"got {vendor['included_minutes_note']!r}."
+        )
+
     if "notes" in vendor and not isinstance(vendor["notes"], dict):
         raise PricingCatalogError(
             f"Vendor {vendor_name!r} in {path}: 'notes' must be a JSON object, got {type(vendor['notes']).__name__}."
         )
+
+
+def validate_base_monthly_cost(vendor_name, vendor, path):
+    base_monthly_cost = vendor["base_monthly_cost"]
+
+    if base_monthly_cost is None:
+        note = vendor.get("base_cost_note")
+        if not isinstance(note, str) or not note.strip():
+            raise PricingCatalogError(
+                f"Vendor {vendor_name!r} in {path} has 'base_monthly_cost': null, which means a "
+                "fixed fee exists but cannot be reduced to one number, and so must also define a "
+                "non-empty 'base_cost_note' saying what that fee is."
+            )
+        return
+
+    if isinstance(base_monthly_cost, bool) or not isinstance(base_monthly_cost, (int, float)):
+        raise PricingCatalogError(
+            f"Vendor {vendor_name!r} in {path}: 'base_monthly_cost' must be a number or null, "
+            f"got {base_monthly_cost!r}."
+        )
+    if not math.isfinite(base_monthly_cost) or base_monthly_cost < 0:
+        raise PricingCatalogError(
+            f"Vendor {vendor_name!r} in {path}: 'base_monthly_cost' is {base_monthly_cost!r} "
+            "(must be a finite, non-negative number, or null)."
+        )
+
+
+def vendor_base_monthly_cost(vendor_entry):
+    """The vendor's fixed monthly fee, or None when it can't be priced.
+
+    None is not zero and callers must not coerce it to zero: it means a real
+    fee exists that this catalog cannot state, so any total computed without
+    it is a floor rather than a figure.
+    """
+    return vendor_entry["base_monthly_cost"]
+
+
+def vendor_has_unmodeled_fees(vendor_entry):
+    return vendor_entry["base_monthly_cost"] is None
 
 
 def validate_rate_table(vendor_name, rate_table, rate_field, path):
@@ -262,6 +346,39 @@ def is_vendor_attributed_runner_class(runner_class):
 
 def vendor_id_from_attribution(runner_class):
     return runner_class[len(VENDOR_ATTRIBUTION_PREFIX):]
+
+
+def is_larger_runner_class(runner_class):
+    """True for a sized runner class, e.g. 'linux-x64-16-core'.
+
+    The distinction matters only for the public-repo free tier: GitHub gives
+    away its standard hosted runners on public repositories but bills larger
+    runners there at the same rate as anywhere else. classify_runner_labels
+    names every sized class with a '-<n>-core' suffix and never gives a
+    standard class one.
+    """
+    return isinstance(runner_class, str) and runner_class.endswith("-core")
+
+
+def rate_table_for_repo_visibility(vendor_entry, rate_table, repo_visibility):
+    """The rate table to bill against, given whether the repo is public.
+
+    Vendors bill public repositories the same as private ones unless the
+    catalog says otherwise, so this is the identity function for all but the
+    vendor that declares a free tier. Returns the classes it zeroed, so the
+    report can say why a line is $0 instead of printing an unexplained zero.
+    """
+    if repo_visibility != "public" or not vendor_entry.get("standard_runners_free_for_public_repos"):
+        return rate_table, set()
+
+    free_classes = {
+        runner_class for runner_class in rate_table if not is_larger_runner_class(runner_class)
+    }
+    effective = {
+        runner_class: (0 if runner_class in free_classes else rate)
+        for runner_class, rate in rate_table.items()
+    }
+    return effective, free_classes
 
 
 DOLLARS_PER_MINUTE_PRICING_MODELS = {"per_minute_by_runner_class", "self_hosted_compute_estimate"}
