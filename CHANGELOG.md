@@ -68,13 +68,13 @@ unversioned and updates by reinstall from `master`.
   what the same workload costs elsewhere, and what a speed improvement is
   worth in dollars.
 
-  Second, a new **"Using it with `ci-speed` and `ci-score`"** section makes the
+  Second, a new **"Using it with `ci-speedup` and `ci-score`"** section makes the
   composition explicit. `ci-cost` is the only one of the three that emits
   dollars, which makes it the layer that converts the other two into budget
   terms: before a speed pass it ranks runner classes by spend rather than
   duration (macOS bills 10x Linux, so the slowest job is often not the
   costliest one), and after a pass it prices the minutes removed. The skill's
-  frontmatter now names `ci-speed` and `ci-score` in its non-triggers instead
+  frontmatter now names `ci-speedup` and `ci-score` in its non-triggers instead
   of only describing their territory, so the handoff is explicit to whatever
   is routing between skills. No coupling: each skill still runs standalone and
   `ci-cost` consumes nothing from either.
@@ -84,6 +84,18 @@ unversioned and updates by reinstall from `master`.
   them can outweigh the dollar figure — a cheaper vendor here is cheaper, not
   better. Stating that matters more than usual for a tool whose whole claim is
   that it has no preferred answer.
+
+  Corrected on the same day: the section and the skill frontmatter initially
+  said `ci-speed`. The skill is named **`ci-speedup`**, and both it and
+  `ci-score` live as directories inside a single repository,
+  [`starslingdev/skills`](https://github.com/starslingdev/skills), rather than
+  as repositories of their own — all three links are now explicit and were
+  checked against the live repo rather than assumed. Reading their frontmatter
+  also sharpened the composition argument: `ci-speedup` already reports its
+  findings in *runner-minutes saved*, which is precisely the unit `ci-cost`
+  prices, so the handoff is direct rather than notional. Worth recording that
+  `ci-score`'s own non-triggers route "CI speed, cost, or wall-clock audits"
+  away and name `ci-speedup` for speed while naming nothing for cost.
 
 - **2026-08-06** — **CI runs on master are no longer cancelled by the next
   push.** The concurrency group used `cancel-in-progress: true` for every ref,
