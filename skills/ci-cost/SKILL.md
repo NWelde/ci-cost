@@ -196,6 +196,9 @@ path relative to cwd points into their project, not into the skill.
    | `vendor_attributed_usage` | classes a human confirmed already run on a *different*, known vendor — excluded from every vendor's total, not just one |
    | `usage.low_confidence` | the sample was too short to extrapolate reliably |
    | `usage.no_measured_usage` | **true = nothing was measured at all** — see below |
+   | `usage.measured_minutes` | minutes actually observed — the only figure here that is a fact |
+   | `usage.extrapolation_factor` | what those minutes were multiplied by to reach a month |
+   | `usage.short_sample` | **true = sample under 7 days**; say so in the lead line |
 
    `vendors` is sorted by total, and **that ordering is not a ranking** — the
    payload's own `ordering_note` says so.
@@ -214,85 +217,104 @@ path relative to cwd points into their project, not into the skill.
      one-repo audit cannot see. Report the allowance exists and that the total
      does not net it out. Never subtract it yourself.
 
-4. **Write the report** to `ci-cost-report.md`. Lead with measured current
-   spend, then the cheapest alternative *that can run the whole workload and
-   whose full cost is known*, with the difference in dollars per month. If
-   nothing is cheaper, say so plainly — a report that finds no saving is a
-   result, not a failure.
+4. **Write the report** to `ci-cost-report.md`.
+
+   **Every figure carries its basis.** Nothing in this payload except
+   `usage.measured_minutes` was observed. Monthly minutes are that number
+   times `usage.extrapolation_factor`; every dollar is those minutes times a
+   catalog rate. A report that prints the dollars without the multiplier is
+   presenting an assumption as a measurement. Three tiers, and each figure is
+   labelled with which one it is:
+
+   | Tier | Field | What it is |
+   |---|---|---|
+   | measured | `usage.measured_minutes` over `usage.sampled_days` | observed |
+   | extrapolated | `usage.per_class_minutes_monthly` | measured × `extrapolation_factor` |
+   | modeled | every `total_monthly_cost` | extrapolated × catalog rate |
+
+   State the basis at first use of a monthly figure, in the figure's own
+   sentence. Not a footnote, not a closing caveat:
+
+   > **$648.43/mo modeled** — 4,712.9 min measured over 1.31 days,
+   > ×22.9 → 108,071 min/mo, at $0.006/min.
+
+   **If `usage.short_sample` is true, the headline says so** — the sample is
+   under a week, so one release, outage or quiet weekend moves the monthly
+   figure materially. Say it in the lead line, not below the table.
+
+   **Structure: table first, prose only where a table cannot carry it.** Lead
+   line, then the comparison table, then flagged vendors, then provenance. No
+   framing, no editorialising, no restating a number in words after showing it
+   in a table. If a sentence does not carry a figure, a basis, or a caveat
+   that changes a decision, cut it.
+
+   Lead with measured current spend and the cheapest alternative *that can run
+   the whole workload and whose full cost is known*, with the difference in
+   dollars per month. If nothing is cheaper, say so plainly — a report that
+   finds no saving is a result, not a failure.
 
    **If `usage.no_measured_usage` is true, stop and say that instead.** There
    is no audit to write: the sample found no billable runner minutes, so every
-   figure in the payload is what the rate tables produce for zero usage rather
-   than a measurement of anything. Do not present the vendor table as a
-   comparison — a reader seeing rows of `$0.00` (and one vendor's fixed
-   monthly fee as the only non-zero number, since that is charged regardless
-   of usage) will read it as a working audit of a very cheap repo. Say the
-   window contained no runs, give `usage.sampled_run_count`, and suggest the
-   two things that actually cause it: the repo may not use GitHub Actions, or
-   the window may be too narrow to contain any of its runs. Offer to re-run
-   wider. This is distinct from `low_confidence`, which means there *was*
-   usage but too little history to extrapolate from confidently.
+   figure in the payload is what the rate tables produce for zero usage. Do not
+   present the vendor table as a comparison — a reader seeing rows of `$0.00`
+   (and one vendor's fixed monthly fee as the only non-zero number, since that
+   is charged regardless of usage) will read it as a working audit of a very
+   cheap repo. Give `usage.sampled_run_count`, and name the two causes: the
+   repo may not use GitHub Actions, or the window may be too narrow to contain
+   any of its runs. Offer to re-run wider. Distinct from `low_confidence`,
+   which means there *was* usage but too little history.
 
-   **If `usage.repo_visibility` is `"public"`, say so at the top.** GitHub does
-   not charge for standard hosted runners on public repositories, so the
-   measured spend will be $0 or close to it, and a reader who skips that
-   sentence will think the audit failed. Larger (sized) runners are still
-   billed on public repos, so a public repo with a non-zero total is normal and
-   the sized classes are why. Note that the cross-vendor totals do *not* get
-   this treatment — a third-party runner host bills an open-source project like
-   anyone else, which is exactly what makes the comparison meaningful here.
+   **If `usage.repo_visibility` is `"public"`, say so in the lead line.**
+   GitHub does not charge for standard hosted runners on public repositories,
+   so measured spend will be $0 or near it, and a reader who misses that
+   sentence will think the audit broke. Sized runners are still billed, so a
+   public repo with a non-zero total is normal and the sized classes are why.
+   Cross-vendor totals are *not* zeroed — a third-party host bills an
+   open-source project like anyone else, which is what makes the comparison
+   meaningful.
 
-   Then the comparison table: vendor, modeled monthly cost, pricing-model basis,
-   plan tier assumed, catalog snapshot date. Where `base_monthly_cost` is
-   non-zero, show the split rather than only the total — a $20/mo plan fee is
-   something a reader needs to see, not infer. Where a vendor has `notes`,
-   surface the ones that bear on a figure you are quoting (a beta rate that may
-   move, a class matched to the nearest available size); they are the caveats
-   behind the number.
+   Then the comparison table: vendor, modeled monthly cost, pricing-model
+   basis, plan tier assumed, catalog snapshot date. Where `base_monthly_cost`
+   is non-zero, show the split — a plan fee is seen, not inferred.
 
-   Vendors with `has_uncertain_rates: true` stay in the table and keep their
-   figures — the uncertainty is about a claim, not the arithmetic.
+   Vendors with `has_uncertain_rates: true` keep their figures; the
+   uncertainty is about a claim, not the arithmetic. **Report only the issues
+   that bear on this repo.** Each `needs_verification` item names a
+   `runner_class`; one naming a class absent from
+   `usage.per_class_minutes_monthly` affected no number here, and repeating it
+   is the same noise as telling a Linux-only repo that a vendor lacks macOS
+   runners. Surface an item when its class appears in the measured usage or is
+   `null`. When one applies, put it beside the figure it affects — and if the
+   uncertain claim is a `null` equivalent, say the vendor may run *more* than
+   its exclusions suggest, so the total may understate it. That is the
+   opposite direction from every other caveat here.
 
-   **Report only the issues that bear on this repo.** The flag is vendor-wide,
-   but each `needs_verification` item names a `runner_class`. An issue about a
-   class absent from `usage.per_class_minutes_monthly` did not affect any
-   number in this report, and repeating it is the same noise as telling a
-   Linux-only repo that a vendor lacks macOS runners. Surface an item when its
-   `runner_class` appears in the measured usage, or is `null` (a vendor-wide
-   concern). Otherwise leave it out — it is in the JSON if anyone asks.
+   Vendors with `has_unmodeled_fees: true` stay in the table, with the fee
+   named every time the total is quoted. Quote `base_cost_note` and call the
+   total a floor. Such a vendor is never the bare answer to "what's cheapest":
+   if it sorts top, say it is cheapest *on minutes* and its fixed fee is
+   unpriced.
 
-   When an item does apply, put it next to the figure it affects, in the
-   reader's words. Where the uncertain claim is a `null` equivalent, say so
-   explicitly: the vendor may be able to run more than its
-   `excluded_line_items` suggest, so its total may *understate* it. That is the
-   opposite direction from every other caveat in this report, and a reader will
-   assume the usual one unless told.
+   Vendors that can't run the full workload go in their own section, never in
+   the ranking. State what each can't run and what those minutes cost today.
+   If `excluded_cost_on_current_vendor` is `null`, report the excluded minutes
+   and say the cost is unavailable — do not estimate it. The honest framing is
+   "this vendor cannot run X, so its total covers only part of your workload,"
+   never "this vendor is cheaper but."
 
-   Vendors with `has_unmodeled_fees: true` stay in the table — their usage leg
-   is real — but every mention of their total must carry the fee. Quote
-   `base_cost_note` and call the total a floor. Such a vendor is never the
-   bare answer to "what's cheapest": if it sorts top, say it is cheapest *on
-   minutes* and that its fixed fee is unpriced, so the comparison is
-   incomplete rather than favourable.
-
-   Vendors that can't run the full workload go in their own section, never mixed
-   into the ranking. State what each can't run and what those minutes cost
-   today. If `excluded_cost_on_current_vendor` is `null`, report the excluded
-   minutes and say the cost is unavailable — do not estimate it. The honest
-   framing is "this vendor cannot run X, so its total covers only part of your
-   workload," never "this vendor is cheaper but."
-
-   Vendors in `could_not_price` get named with the reason quoted from the JSON.
-   `unmapped_runner_class` lists them in `missing_runner_classes` — name those
-   and say they need adding to the catalog. `unsupported_pricing_model` carries
-   an empty list; say the pricing model can't be modeled yet and use `detail`.
+   Vendors in `could_not_price` get named with the reason quoted from the
+   JSON. `unmapped_runner_class` lists them in `missing_runner_classes` — name
+   those and say they need adding to the catalog. `unsupported_pricing_model`
+   carries an empty list; say the pricing model can't be modeled yet and use
+   `detail`.
 
    If `vendor_attributed_usage` is non-empty, name each runner class, its
    minutes, and the vendor it's attributed to, in its own section — distinct
    from `could_not_price` and from any vendor's `excluded_line_items`. Say
-   plainly that this usage was excluded from every vendor's total in this
-   report, including the current vendor's, because it already runs elsewhere,
-   and that `ci-cost` doesn't yet price it against that vendor directly.
+   plainly that this usage was excluded from every vendor's total including
+   the current vendor's, because it already runs elsewhere, and that `ci-cost`
+   doesn't yet price it against that vendor directly.
+
 
 5. **State the provenance.** Every report ends with `catalog_version`, the
    snapshot dates, and the catalog's disclaimer: these are snapshotted rates,
@@ -336,6 +358,14 @@ The scannable rule list; each is detailed in the phase named in parentheses.
   `has_unmodeled_fees`** — or mix such a total into the ranked table, or
   compare it head-to-head with a complete one ("The one invariant that
   matters").
+- **State a monthly figure without its basis.** Every dollar is
+  `measured_minutes` × `extrapolation_factor` × a catalog rate. The multiplier
+  belongs in the same sentence as the figure the first time it appears, not in
+  a closing caveat (phase 4).
+- **Pad the report.** No framing sentences, no restating in prose a number
+  already shown in a table, no editorialising about what the result means for
+  the reader's judgement. If a sentence carries no figure, basis, or caveat
+  that changes a decision, it does not belong (phase 4).
 - **Report a public repo's $0 without saying it is a public repo.** A table of
   zeroes with no explanation reads as a broken audit rather than a free one
   (phase 4).

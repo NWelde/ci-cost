@@ -63,6 +63,41 @@ def price_excluded_minutes_on_current_vendor(excluded_line_items, current_vendor
     return total
 
 
+SHORT_SAMPLE_DAYS = 7.0
+
+
+def measured_minutes_of(usage_profile):
+    """Minutes actually observed, derived if the profile predates the field.
+
+    A profile written before `measured_minutes` existed still carries
+    per_class_minutes_sampled, so the basis is recoverable rather than lost —
+    reporting null here would drop the backing for every figure in the report.
+    """
+    if usage_profile.get("measured_minutes") is not None:
+        return usage_profile["measured_minutes"]
+    sampled = usage_profile.get("per_class_minutes_sampled")
+    return round(sum(sampled.values()), 2) if sampled else None
+
+
+def extrapolation_factor_of(usage_profile):
+    if usage_profile.get("extrapolation_factor") is not None:
+        return usage_profile["extrapolation_factor"]
+    sampled_days = usage_profile.get("sampled_days")
+    return round(30.0 / sampled_days, 2) if sampled_days else None
+
+
+def is_short_sample(usage_profile):
+    """True when the sample is too narrow to carry a monthly claim quietly.
+
+    Below a week, a single release, outage or quiet weekend moves the monthly
+    figure substantially, and the extrapolation factor is large enough that
+    the headline is mostly assumption. Computed here so the threshold is one
+    number in one place rather than a judgement made per report.
+    """
+    sampled_days = usage_profile.get("sampled_days")
+    return sampled_days is not None and sampled_days < SHORT_SAMPLE_DAYS
+
+
 def has_no_measured_usage(usage_profile):
     """True when the sample found no billable runner minutes at all.
 
@@ -205,7 +240,14 @@ def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VEND
             "per_class_minutes_monthly": dict(usage_profile["per_class_minutes_monthly"]),
             "low_confidence": bool(usage_profile.get("low_confidence")),
             "no_measured_usage": has_no_measured_usage(usage_profile),
+            # The basis every monthly figure below rests on. measured_minutes
+            # is observed; monthly minutes and therefore every dollar are that
+            # number times extrapolation_factor. Reported together so a claim
+            # and its backing cannot be separated downstream.
             "sampled_days": usage_profile.get("sampled_days"),
+            "measured_minutes": measured_minutes_of(usage_profile),
+            "extrapolation_factor": extrapolation_factor_of(usage_profile),
+            "short_sample": is_short_sample(usage_profile),
             "sampled_run_count": usage_profile.get("sampled_run_count"),
             "sampled_job_count": usage_profile.get("sampled_job_count"),
             "repo_visibility": usage_profile.get("repo_visibility"),

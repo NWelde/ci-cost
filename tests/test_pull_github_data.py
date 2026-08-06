@@ -990,6 +990,8 @@ class TestUsageProfileToDict:
             "repo": "widgets",
             "window_days": 30,
             "sampled_days": 9.87,
+            "measured_minutes": 133.46,
+            "extrapolation_factor": 3.04,
             "sampled_run_count": 5,
             "sampled_job_count": 12,
             "max_runs_used": 200,
@@ -1373,3 +1375,57 @@ class TestRunnerLabelAliasPath:
         import os
         assert not os.path.isabs(pgd.DEFAULT_RUNNER_LABEL_ALIASES_PATH)
         assert "skills" not in pgd.DEFAULT_RUNNER_LABEL_ALIASES_PATH
+
+
+# ---------------------------------------------------------------------------
+# The basis behind every monthly figure
+# ---------------------------------------------------------------------------
+
+class TestExtrapolationBasis:
+    def _profile(self, sampled_days=1.31, sampled=None):
+        return pgd.UsageProfile(
+            owner="facebook", repo="react", window_days=2,
+            sampled_days=sampled_days, sampled_run_count=200, sampled_job_count=3952,
+            max_runs_used=200, max_runs_auto=True,
+            per_class_minutes_sampled={"linux-x64-default": 4712.9} if sampled is None else sampled,
+        )
+
+    def test_measured_minutes_sums_what_was_observed(self):
+        assert self._profile().measured_minutes == pytest.approx(4712.9)
+
+    def test_measured_minutes_sums_across_classes(self):
+        p = self._profile(sampled={"linux-x64-default": 100.0, "macos": 25.5})
+        assert p.measured_minutes == pytest.approx(125.5)
+
+    # A 1.31-day sample carries a ~23x multiplier. Emitting it is the whole
+    # point: it says how much of a monthly figure was observed.
+    def test_extrapolation_factor_is_thirty_over_sampled_days(self):
+        assert self._profile().extrapolation_factor == pytest.approx(30.0 / 1.31)
+
+    def test_a_full_month_sample_has_a_factor_of_one(self):
+        assert self._profile(sampled_days=30.0).extrapolation_factor == pytest.approx(1.0)
+
+    def test_zero_sampled_days_yields_no_factor_rather_than_dividing(self):
+        assert self._profile(sampled_days=0).extrapolation_factor is None
+
+    def test_both_appear_in_the_serialized_profile(self):
+        d = self._profile().to_dict()
+        assert d["measured_minutes"] == pytest.approx(4712.9)
+        assert d["extrapolation_factor"] == pytest.approx(22.9, abs=0.01)
+
+    # The factor must be consistent with the monthly minutes it explains, or
+    # the report's stated basis would not reproduce its own headline.
+    def test_factor_reproduces_the_monthly_extrapolation(self, monkeypatch):
+        run_at = datetime.now(timezone.utc) - timedelta(days=10)
+        runs = [{"id": 1, "created_at": run_at.strftime("%Y-%m-%dT%H:%M:%SZ")}]
+        jobs = [{
+            "id": 1, "runner_id": 3, "labels": ["ubuntu-latest"], "status": "completed",
+            "started_at": "2026-08-01T00:00:00Z", "completed_at": "2026-08-01T01:00:00Z",
+        }]
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda o, r, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda o, r, run_id: jobs)
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
+
+        monthly = profile.per_class_minutes_monthly["linux-x64-default"]
+        assert monthly == pytest.approx(profile.measured_minutes * profile.extrapolation_factor)

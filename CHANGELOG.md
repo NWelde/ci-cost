@@ -13,6 +13,39 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-08-06** — **Every monthly figure now states what it was extrapolated
+  from.** A monthly number is the measured minutes times `30 / sampled_days`
+  times a catalog rate. On `facebook/react` the sample was 1.31 days, so the
+  multiplier is **22.9** — the headline dollar figure is roughly 4%
+  observation and 96% assumption. That multiplier lived implicitly inside
+  `per_class_minutes_monthly` and was never stated, so reports printed dollars
+  in the same register as facts.
+
+  Three tiers are now labelled, and the boundary between them is computed
+  rather than phrased: **measured** (`usage.measured_minutes` over
+  `usage.sampled_days` — the only observed figure), **extrapolated** (monthly
+  minutes = measured × `usage.extrapolation_factor`), **modeled** (every
+  `total_monthly_cost` = extrapolated × a catalog rate). `usage.short_sample`
+  flags a window under seven days, where one release or quiet weekend moves
+  the monthly figure materially.
+
+  The factor is emitted by `pull_github_data.py` and, for profiles written
+  before the field existed, re-derived in `build_comparison.py` from
+  `per_class_minutes_sampled` and `sampled_days` — reporting `null` would drop
+  the backing for every figure in the report. A test asserts the stated basis
+  reproduces the headline, so a reader checking the arithmetic cannot find the
+  report disagreeing with itself.
+
+  SKILL.md phase 4 was rewritten to match: the basis goes in the figure's own
+  sentence at first use rather than a closing caveat
+  (`**$648.43/mo modeled** — 4,712.9 min measured over 1.31 days, ×22.9 →
+  108,071 min/mo, at $0.006/min`), `short_sample` goes in the lead line, and
+  two rules were added to the NEVER list — never state a monthly figure
+  without its basis, and never pad the report with framing, restatement of a
+  number already in a table, or editorialising. `examples/react-audit.md` was
+  rewritten in that style: 93 lines, table-first, opening with a Basis section
+  that separates what was observed from what was assumed.
+
 - **2026-08-06** — **A vendor's unverified claims now reach the audit.** The
   `add-vendor` pipeline has always collected per-runner-class confidence, and
   `validate_vendor_draft.py` enforces that every `medium`/`low` claim is named
