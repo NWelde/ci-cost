@@ -108,12 +108,12 @@ including StarSling's own — rather than arguing for a destination.
 
 ## Example: `facebook/react`
 
-A real audit, run 2026-08-06 against pricing catalog **v0.2.0**.
+A real audit, run 2026-08-06 against pricing catalog **v0.3.0**.
 
-A 2-day window was requested; the sample reached back **1.33 days**, drawn from
-**200 workflow runs and 4,216 jobs**, all of it default Linux x64
-(`linux-x64-default`). That is **4,793.5 measured minutes**, extrapolating to
-**108,448.58 minutes per month**.
+A 2-day window was requested; the sample reached back **1.31 days**, drawn from
+**200 workflow runs and 3,952 jobs**, all of it default Linux x64
+(`linux-x64-default`). That is **4,712.9 measured minutes**, extrapolating to
+**108,071.27 minutes per month**.
 
 **react's actual GitHub Actions spend: $0.00/month.** It is a public
 repository, and GitHub does not charge for standard hosted runners on public
@@ -127,13 +127,13 @@ The same measured minutes replayed through the rest of the catalog:
 | Vendor | Modeled monthly cost | Pricing-model basis | Plan tier assumed | Catalog snapshot |
 |---|---:|---|---|---|
 | **GitHub Actions** *(current)* | **$0.00** | per-minute by runner class | Team (pay-as-you-go) | 2026-08-02 |
-| runs-on ⚠ | $108.45 | self-hosted compute estimate | Commercial Starter (annual license; AWS compute at spot rates) | 2026-08-04 |
-| ubicloud | $173.52 | per-minute by runner class | Premium Runners (pay-as-you-go) | 2026-08-04 |
-| blacksmith | $433.79 | per-minute by runner class | Pay-as-you-go | 2026-08-04 |
-| starsling | $433.79 | per-minute by runner class | Usage-based (pay-as-you-go) | 2026-08-03 |
-| warpbuild | $433.79 | per-minute by runner class | Cloud Runners (pay-as-you-go) | 2026-08-04 |
-| depot | $453.79 | per-minute by runner class | Developer ($20/mo base + overage) | 2026-08-04 |
-| gitlab-ci | $1,084.49 | per-minute by runner class | SaaS hosted runners + compute-minutes add-on | 2026-08-03 |
+| runs-on ⚠ | $108.07 | self-hosted compute estimate | Commercial Starter (annual license; AWS compute at spot rates) | 2026-08-04 |
+| ubicloud | $172.91 | per-minute by runner class | Premium Runners (pay-as-you-go) | 2026-08-04 |
+| blacksmith | $432.29 | per-minute by runner class | Pay-as-you-go | 2026-08-04 |
+| starsling | $432.29 | per-minute by runner class | Usage-based (pay-as-you-go) | 2026-08-03 |
+| warpbuild | $432.29 | per-minute by runner class | Cloud Runners (pay-as-you-go) | 2026-08-04 |
+| depot | $452.29 | per-minute by runner class | Developer ($20/mo base + overage) | 2026-08-04 |
+| gitlab-ci | $1,080.71 | per-minute by runner class | SaaS hosted runners + compute-minutes add-on | 2026-08-03 |
 
 Every vendor came back `is_like_for_like: true` — react's sampled CI is 100%
 default Linux x64, a class the whole catalog prices — so nothing is excluded
@@ -143,7 +143,7 @@ these rows would drop out of the ranking entirely.
 Four things worth reading off this table, because they are exactly what a
 by-hand calculation gets wrong:
 
-**⚠ `runs-on`'s $108.45 is not a total.** It carries
+**⚠ `runs-on`'s $108.07 is not a total.** It carries
 `has_unmodeled_fees: true`: the figure is its AWS compute leg only, priced at
 spot, and RunsOn separately charges a tiered annual license fee denominated in
 euros that no single dollar figure states honestly. It is also a
@@ -151,11 +151,11 @@ euros that no single dollar figure states honestly. It is also a
 you operate, not a hosted price like the rows beneath it. It sorts cheapest
 and is not the answer to "what's cheapest".
 
-**`depot`'s $453.79 is $433.79 of minutes plus a $20.00/mo plan base.** The
+**`depot`'s $452.29 is $432.29 of minutes plus a $20.00/mo plan base.** The
 per-minute rate alone would have put it level with blacksmith, starsling and
-warpbuild at $433.79.
+warpbuild at $432.29.
 
-**`ubicloud` at $173.52 is genuinely that cheap, and the catalog is
+**`ubicloud` at $172.91 is genuinely that cheap, and the catalog is
 conservative about it.** Its rate works out to $0.0008/vCPU/min, flat across
 every tier from 2 to 30 vCPU — 2.5× under the $0.0020 that blacksmith, depot,
 starsling and warpbuild have all converged on. The entry also uses ubicloud's
@@ -164,7 +164,7 @@ June 2026, so the number errs high. Worth knowing: ubicloud is Linux-only, and
 it has already raised this price once.
 
 **The counterfactual matters more than the ranking here.** Had react been a
-private repo, the same usage would model to $650.69/month on GitHub Actions —
+private repo, the same usage would model to $648.43/month on GitHub Actions —
 which is what makes the third-party columns worth reading at all.
 
 Finally, GitHub bills default non-sized Linux x64 at either $0.002/min or
@@ -172,10 +172,18 @@ $0.006/min depending on account type. The job data does not say which applies,
 and the catalog assumes the higher rate, so the counterfactual above is an
 upper bound.
 
-> **Note the sampling caveat.** The audit asked for 2 days and got 1.33,
+> **What the report does *not* say.** Four of these vendors carry
+> `has_uncertain_rates: true` — beta tiers, a runner class matched to the
+> nearest available size, and three of Depot's classes mapped unavailable where
+> its own page suggests otherwise. Not one of those flagged classes is a class
+> react runs, so a correct report for this repo mentions none of them. The
+> flags are in `comparison.json` either way; surfacing a macOS caveat to a
+> Linux-only repo is noise, and the skill is required to filter on relevance.
+
+> **Note the sampling caveat.** The audit asked for 2 days and got 1.31,
 > because the auto-sized run cap (200) was reached first — the profile records
 > `window_possibly_truncated: true` and the report is required to say so. A
-> monthly figure extrapolated from 1.33 days of a bursty repo is a rough
+> monthly figure extrapolated from 1.31 days of a bursty repo is a rough
 > projection, not a measurement. This is the weakest link in the pipeline, and
 > the reason [importing billed minutes](#roadmap) is on the roadmap.
 
@@ -276,54 +284,39 @@ relaxation of that rule.
 A report opens with your measured monthly spend and the cheapest alternative
 **that can actually run your workload**, then the full comparison table —
 vendor, modeled monthly cost, pricing-model basis, plan tier assumed, catalog
-snapshot date.
-
-Here is the core of a real run against the React repository:
-
-> **$437.48/month** on GitHub Actions, modeled from 2,574 sampled jobs across
-> 200 runs, extrapolating to **72,912.51 minutes/month** — all of it on one
-> runner class, `linux-x64-default`.
->
-> The cheapest alternative that can run the whole workload:
-> **runs-on — $72.91/month**, a difference of **$364.56/month** (about 83%
-> lower).
-
-| Vendor | Modeled monthly cost | Pricing model | Plan tier assumed | Snapshot |
-|---|---|---|---|---|
-| runs-on | $72.91 | self-hosted compute estimate | Commercial Starter (annual license; AWS compute billed by AWS) | 2026-08-04 |
-| ubicloud | $116.66 | per-minute by runner class | Premium Runners (pay-as-you-go) | 2026-08-04 |
-| blacksmith | $291.65 | per-minute by runner class | Pay-as-you-go | 2026-08-04 |
-| depot | $291.65 | per-minute by runner class | Developer ($20/mo base + PAYG overage) | 2026-08-04 |
-| starsling | $291.65 | per-minute by runner class | Usage-based (pay-as-you-go) | 2026-08-03 |
-| warpbuild | $291.65 | per-minute by runner class | Cloud Runners (pay-as-you-go) | 2026-08-04 |
-| **github-actions (current)** | **$437.48** | per-minute by runner class | Team (pay-as-you-go) | 2026-08-02 |
-| gitlab-ci | $729.13 | per-minute by runner class | GitLab.com SaaS hosted runners, compute-minutes add-on | 2026-08-03 |
-
-The full report — including the sampling caveat it leads with, why `runs-on`'s
-number is not a like-for-like *billing* model, and the provenance block — is in
+snapshot date. A complete worked example is above, and the full agent-written
+report for the same audit is in
 [`examples/react-audit.md`](examples/react-audit.md).
 
-That "can actually run your workload" qualifier is the point. Vendors differ in
-what they *offer*, not just what they charge. A Linux-only vendor priced against
-an iOS repo produces a total that excludes every macOS minute — it looks like
-the cheapest option while being unable to build the app. `ci-cost` marks such a
-vendor `is_like_for_like: false` and never presents it as an alternative:
-it reports what the vendor can't run, and what those minutes cost you today, in
-its own section outside the ranking.
+Table ordering is by modeled cost, for stable output. **It is a sort, not a
+ranking**, because three separate flags mark a total that is less trustworthy
+than the number alone suggests. Read all three before calling anything cheapest.
 
-A second flag guards the same failure from the other direction.
-`has_unmodeled_fees: true` means the vendor charges a fixed fee the catalog
-can't state as a single number, so its total is a floor rather than a figure.
-RunsOn is the live case: its per-minute rates are an AWS pass-through with no
-markup, which makes it the cheapest row in most tables, while a tiered annual
-license fee in euros sits outside the total. Such a vendor stays in the table —
-its usage leg is real — but never as a bare "cheapest".
+**`is_like_for_like: false` — the vendor cannot run part of your workload.**
+Vendors differ in what they *offer*, not just what they charge. A Linux-only
+vendor priced against an iOS repo produces a total that excludes every macOS
+minute — it looks like the cheapest option while being unable to build the app.
+`ci-cost` never presents such a vendor as an alternative: it reports what the
+vendor can't run, and what those minutes cost you today, in its own section
+outside the ranking.
 
-Totals are reported split, as `usage_monthly_cost` plus `base_monthly_cost`, so
-a plan fee is something you see rather than infer.
+**`has_unmodeled_fees: true` — the total is a floor, not a figure.** The vendor
+charges a fixed fee the catalog can't state as a single number. RunsOn is the
+live case: its per-minute rates are an AWS pass-through with no markup, which
+makes it the cheapest row in most tables, while a tiered annual license fee in
+euros sits outside the total. Such a vendor stays in the table — its usage leg
+is real — but never as a bare "cheapest". Totals are reported split, as
+`usage_monthly_cost` plus `base_monthly_cost`, so a plan fee is something you
+see rather than infer.
 
-Table ordering is by modeled cost for stable output. It is a sort, not a
-recommendation.
+**`has_uncertain_rates: true` — a claim in that entry is flagged unverified.**
+Whoever authored the entry was not confident about something and recorded it;
+`needs_verification` names each claim and why. This one cuts both ways. A beta
+tier's rate may rise — but an uncertain *unavailable* mapping means the vendor
+may run **more** than its exclusions say, so the total can understate it. Three
+of Depot's classes are exactly that: mapped unavailable while Depot's own page
+lists macOS runners as a plan feature. A report only raises an issue whose
+runner class your repo actually uses; the rest stay in the JSON.
 
 ## About the rates
 
@@ -346,7 +339,7 @@ source quote recorded behind the number. Some rates are only visible behind a
 vCPU slider or a client-side tab and were read off by hand. See
 [contributing a vendor rate](#contributing-a-vendor-rate).
 
-Catalog **v0.2.0** currently prices 8 vendors: `github-actions`, `gitlab-ci`,
+Catalog **v0.3.0** currently prices 8 vendors: `github-actions`, `gitlab-ci`,
 `starsling`, `warpbuild`, `ubicloud`, `depot`, `blacksmith`, `runs-on`.
 
 ## What it does not do
