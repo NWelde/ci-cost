@@ -13,6 +13,7 @@ Nothing is estimated from guesswork, no numbers are invented by a language
 model, and nothing leaves your machine except the GitHub API calls for the repo
 you are auditing.
 
+[![tests](https://github.com/NWelde/ci-cost/actions/workflows/tests.yml/badge.svg)](https://github.com/NWelde/ci-cost/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-stdlib%20only-brightgreen)
@@ -322,8 +323,18 @@ include the pricing-page URL and the date you read it.
 python3 -m pytest tests/ -q
 ```
 
-Stdlib-only, so there is no build, bundle, or lint step. See
-[`ARCHITECTURE.md`](ARCHITECTURE.md) for how the pieces fit and
+Stdlib-only, so there is no build, bundle, or lint step.
+
+CI runs on every push and pull request
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)): the suite on
+Python 3.9 and 3.13 — the ends of the advertised support range, so neither can
+break unnoticed — plus a separate job that loads `pricing-catalog.json` and
+validates every pending vendor draft. That second job exists because catalog
+PRs are the one thing this repo merges routinely, and a malformed vendor entry
+would otherwise surface as a wrong number in someone's audit rather than an
+error.
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for how the pieces fit and
 [`CHANGELOG.md`](CHANGELOG.md) for the decision history — including which
 earlier design decisions were reversed and why.
 
