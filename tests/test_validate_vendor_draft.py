@@ -32,11 +32,15 @@ def build_credit_draft():
             "plan_tier": "Performance (pay-as-you-go)",
             "source_url": "https://example.com/pricing",
             "snapshot_date": "2026-08-03",
+            "base_monthly_cost": 0,
             "credits_per_minute": {"linux-x64-default": 10},
             "usd_per_credit": 0.0006,
             "runner_class_equivalents": {"linux-x64-default": "docker/medium"},
         },
-        "evidence": {"linux-x64-default": build_evidence()},
+        "evidence": {
+            "linux-x64-default": build_evidence(),
+            "base_monthly_cost": build_evidence(),
+        },
         "needs_verification": [],
     }
 
@@ -51,6 +55,7 @@ def build_multi_class_draft():
             "plan_tier": "Performance (pay-as-you-go)",
             "source_url": "https://example.com/pricing",
             "snapshot_date": "2026-08-03",
+            "base_monthly_cost": 0,
             "credits_per_minute": {
                 "linux-x64-default": 10,
                 "linux-x64-4-core": 20,
@@ -70,6 +75,7 @@ def build_multi_class_draft():
             "linux-x64-4-core": build_evidence(),
             "macos": build_evidence(),
             "macos-12-core": build_evidence(),
+            "base_monthly_cost": build_evidence(),
         },
         "needs_verification": [],
     }
@@ -85,10 +91,14 @@ def build_per_minute_draft():
             "plan_tier": "Premium (pay-as-you-go)",
             "source_url": "https://example.com/pricing",
             "snapshot_date": "2026-08-03",
+            "base_monthly_cost": 0,
             "rates": {"linux-x64-default": 0.008},
             "runner_class_equivalents": {"linux-x64-default": "saas-linux-small-amd64"},
         },
-        "evidence": {"linux-x64-default": build_evidence()},
+        "evidence": {
+            "linux-x64-default": build_evidence(),
+            "base_monthly_cost": build_evidence(),
+        },
         "needs_verification": [],
     }
 
@@ -103,10 +113,14 @@ def build_self_hosted_draft():
             "plan_tier": "EC2 on-demand",
             "source_url": "https://example.com/ec2-pricing",
             "snapshot_date": "2026-08-03",
+            "base_monthly_cost": 0,
             "rates": {"linux-x64-default": 0.0016},
             "runner_class_equivalents": {"linux-x64-default": "c6i.large"},
         },
-        "evidence": {"linux-x64-default": build_evidence()},
+        "evidence": {
+            "linux-x64-default": build_evidence(),
+            "base_monthly_cost": build_evidence(),
+        },
         "needs_verification": [],
     }
 
@@ -250,7 +264,10 @@ class TestRunnerClassVocabulary:
         draft = build_credit_draft()
         draft["proposed_entry"]["credits_per_minute"] = {good_class: 10}
         draft["proposed_entry"]["runner_class_equivalents"] = {good_class: "docker/medium"}
-        draft["evidence"] = {good_class: build_evidence()}
+        draft["evidence"] = {
+            good_class: build_evidence(),
+            "base_monthly_cost": build_evidence(),
+        }
 
         vvd.validate_vendor_draft(draft, "draft.json")
 
@@ -575,3 +592,76 @@ def test_validation_does_not_mutate_the_draft():
     vvd.validate_vendor_draft(draft, "draft.json")
 
     assert draft == before
+
+
+# ---------------------------------------------------------------------------
+# The fixed monthly fee is a sourced claim, like every rate
+# ---------------------------------------------------------------------------
+
+class TestBaseMonthlyCostEvidence:
+    def test_draft_without_fee_evidence_is_rejected(self):
+        draft = build_per_minute_draft()
+        del draft["evidence"]["base_monthly_cost"]
+
+        with pytest.raises(vvd.VendorDraftError, match="base_monthly_cost"):
+            vvd.validate_vendor_draft(draft, "draft.json")
+
+    def test_draft_missing_the_fee_entirely_is_rejected(self):
+        draft = build_per_minute_draft()
+        del draft["proposed_entry"]["base_monthly_cost"]
+
+        with pytest.raises(vvd.VendorDraftError, match="base_monthly_cost"):
+            vvd.validate_vendor_draft(draft, "draft.json")
+
+    def test_unpriceable_fee_needs_a_note(self):
+        draft = build_per_minute_draft()
+        draft["proposed_entry"]["base_monthly_cost"] = None
+
+        with pytest.raises(vvd.VendorDraftError, match="base_cost_note"):
+            vvd.validate_vendor_draft(draft, "draft.json")
+
+    def test_unpriceable_fee_with_a_note_is_accepted(self):
+        draft = build_per_minute_draft()
+        draft["proposed_entry"]["base_monthly_cost"] = None
+        draft["proposed_entry"]["base_cost_note"] = "Annual license from EUR 300/yr."
+
+        vvd.validate_vendor_draft(draft, "draft.json")
+
+    # An unsure fee claim is exactly as dangerous as an unsure rate, so it
+    # falls under the same must-be-flagged rule.
+    def test_low_confidence_fee_must_be_named_in_needs_verification(self):
+        draft = build_per_minute_draft()
+        draft["evidence"]["base_monthly_cost"] = build_evidence(confidence="low")
+
+        with pytest.raises(vvd.VendorDraftError, match="base_monthly_cost"):
+            vvd.validate_vendor_draft(draft, "draft.json")
+
+    def test_low_confidence_fee_flagged_in_needs_verification_passes(self):
+        draft = build_per_minute_draft()
+        draft["evidence"]["base_monthly_cost"] = build_evidence(confidence="low")
+        draft["needs_verification"] = [
+            {"runner_class": "base_monthly_cost", "issue": "No platform-fee line on the page."}
+        ]
+
+        vvd.validate_vendor_draft(draft, "draft.json")
+
+    def test_summary_shows_a_verified_zero_fee_rather_than_staying_silent(self):
+        summary = vvd.render_draft_summary(build_per_minute_draft())
+
+        assert "Fixed monthly fee: none — verified $0" in summary
+
+    def test_summary_shows_a_positive_fee(self):
+        draft = build_per_minute_draft()
+        draft["proposed_entry"]["base_monthly_cost"] = 20.0
+
+        assert "Fixed monthly fee: $20.0/mo" in vvd.render_draft_summary(draft)
+
+    def test_summary_calls_out_an_unpriceable_fee(self):
+        draft = build_per_minute_draft()
+        draft["proposed_entry"]["base_monthly_cost"] = None
+        draft["proposed_entry"]["base_cost_note"] = "Annual license from EUR 300/yr."
+
+        summary = vvd.render_draft_summary(draft)
+
+        assert "UNPRICEABLE" in summary
+        assert "cannot be presented as cheapest" in summary

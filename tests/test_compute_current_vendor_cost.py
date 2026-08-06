@@ -27,12 +27,14 @@ def build_vendor(
     source_url="https://example.com/pricing",
     snapshot_date="2026-08-02",
     rates=None,
+    base_monthly_cost=0,
 ):
     return {
         "pricing_model": pricing_model,
         "plan_tier": plan_tier,
         "source_url": source_url,
         "snapshot_date": snapshot_date,
+        "base_monthly_cost": base_monthly_cost,
         "rates": {"linux-x64-default": 0.006, "windows-x64": 0.016} if rates is None else rates,
     }
 
@@ -127,13 +129,13 @@ class TestLoadVendorPricing:
         rates = {"linux-x64-default": 0.006, "windows-x64": 0.016}
         path = write_catalog_fixture(tmp_path, rates=rates, snapshot_date="2026-01-01")
 
-        rate_table, snapshot_date, catalog_version = ccvc.load_vendor_pricing(path, "github-actions")
+        rate_table, snapshot_date, catalog_version, vendor_entry = ccvc.load_vendor_pricing(path, "github-actions")
 
         assert rate_table == rates
         assert snapshot_date == "2026-01-01"
 
     def test_happy_path_against_real_catalog(self):
-        rate_table, snapshot_date, catalog_version = ccvc.load_vendor_pricing(REAL_CATALOG_PATH, "github-actions")
+        rate_table, snapshot_date, catalog_version, vendor_entry = ccvc.load_vendor_pricing(REAL_CATALOG_PATH, "github-actions")
 
         assert rate_table["linux-x64-default"] == 0.006
         assert rate_table["macos"] == 0.062
@@ -533,7 +535,7 @@ class TestMain:
 
         content = output_path.read_text()
         assert "Vendor: github-actions" in content
-        assert "Pricing catalog version: 0.1.0, snapshot: 2026-08-02" in content
+        assert "Pricing catalog version: 0.2.0, snapshot: 2026-08-02" in content
         # 1000*0.006 + 200*0.005 + 150*0.010 + 50*0.010 + 30*0.062 = 6 + 1 + 1.5 + 0.5 + 1.86 = 10.86
         assert "**Total estimated monthly cost: $10.86**" in content
         assert ccvc.ASSUMED_LINUX_X64_DEFAULT_RATE_NOTE in content
@@ -602,5 +604,171 @@ class TestBugFixRegressions:
     def test_finding2_load_vendor_pricing_returns_catalog_version(self, tmp_path):
         catalog = build_catalog(vendors={"github-actions": build_vendor()}, catalog_version="9.9.9")
         path = write_json(tmp_path / "pricing-catalog.json", catalog)
-        _, _, catalog_version = ccvc.load_vendor_pricing(path, "github-actions")
+        _, _, catalog_version, _ = ccvc.load_vendor_pricing(path, "github-actions")
         assert catalog_version == "9.9.9"
+
+
+# ---------------------------------------------------------------------------
+# Fixed monthly fees
+# ---------------------------------------------------------------------------
+
+class TestBaseMonthlyCostInCurrentVendorCost:
+    def test_fee_is_added_to_the_total(self):
+        usage_profile = {"per_class_minutes_monthly": {"linux-x64-default": 1000.0}}
+        rate_table = {"linux-x64-default": 0.006}
+
+        _, total, _ = ccvc.compute_current_vendor_cost(
+            usage_profile, rate_table, "depot", base_monthly_cost=20.0
+        )
+
+        assert total == pytest.approx(26.0)
+
+    def test_default_of_no_fee_leaves_the_total_unchanged(self):
+        usage_profile = {"per_class_minutes_monthly": {"linux-x64-default": 1000.0}}
+        rate_table = {"linux-x64-default": 0.006}
+
+        _, total, _ = ccvc.compute_current_vendor_cost(usage_profile, rate_table, "github-actions")
+
+        assert total == pytest.approx(6.0)
+
+    # None means "a fee exists that can't be priced", so it must not be
+    # coerced into either a number or a silent zero in the total.
+    def test_unpriceable_fee_contributes_nothing_to_the_total(self):
+        usage_profile = {"per_class_minutes_monthly": {"linux-x64-default": 1000.0}}
+        rate_table = {"linux-x64-default": 0.001}
+
+        _, total, _ = ccvc.compute_current_vendor_cost(
+            usage_profile, rate_table, "runs-on", base_monthly_cost=None
+        )
+
+        assert total == pytest.approx(1.0)
+
+
+class TestBaseMonthlyCostInTheReport:
+    def _render(self, **kwargs):
+        return ccvc.render_cost_report(
+            build_usage_profile(),
+            [{"runner_class": "linux-x64-default", "monthly_minutes": 1000.0,
+              "rate_per_minute": 0.006, "monthly_cost": 6.0}],
+            kwargs.pop("total", 26.0),
+            "depot", "2026-08-04", "0.2.0", **kwargs,
+        )
+
+    def test_report_shows_the_fee_and_the_usage_leg_separately(self):
+        report = self._render(base_monthly_cost=20.0)
+
+        assert "Fixed monthly fee: $20.00/mo" in report
+        assert "Usage: $6.00/mo" in report
+        assert "Total estimated monthly cost: $26.00" in report
+
+    def test_no_fee_line_when_the_vendor_charges_none(self):
+        report = self._render(total=6.0, base_monthly_cost=0)
+
+        assert "Fixed monthly fee" not in report
+        assert "Total estimated monthly cost: $6.00" in report
+
+    # A usage-only total presented without this caveat is the exact failure
+    # this field was added to prevent.
+    def test_unpriceable_fee_is_disclosed_and_the_total_called_a_floor(self):
+        report = self._render(
+            total=6.0,
+            base_monthly_cost=None,
+            base_cost_note="Annual license from EUR 300/yr, tiered by runner volume.",
+        )
+
+        assert "covers usage only" in report
+        assert "EUR 300" in report
+        assert "floor" in report
+
+
+# ---------------------------------------------------------------------------
+# Public repositories
+# ---------------------------------------------------------------------------
+
+class TestPublicRepoFreeTierInCurrentVendorCost:
+    FREE_TIER_VENDOR = {"standard_runners_free_for_public_repos": True}
+
+    def test_public_repo_pays_nothing_for_standard_runners(self):
+        usage_profile = {
+            "per_class_minutes_monthly": {"linux-x64-default": 124924.77},
+            "repo_visibility": "public",
+        }
+
+        line_items, total, _ = ccvc.compute_current_vendor_cost(
+            usage_profile, {"linux-x64-default": 0.006}, "github-actions",
+            vendor_entry=self.FREE_TIER_VENDOR,
+        )
+
+        assert total == 0
+        assert line_items[0]["free_on_public_repo"] is True
+
+    def test_private_repo_is_billed_normally(self):
+        usage_profile = {
+            "per_class_minutes_monthly": {"linux-x64-default": 1000.0},
+            "repo_visibility": "private",
+        }
+
+        line_items, total, _ = ccvc.compute_current_vendor_cost(
+            usage_profile, {"linux-x64-default": 0.006}, "github-actions",
+            vendor_entry=self.FREE_TIER_VENDOR,
+        )
+
+        assert total == pytest.approx(6.0)
+        assert "free_on_public_repo" not in line_items[0]
+
+    def test_public_repo_still_pays_for_larger_runners(self):
+        usage_profile = {
+            "per_class_minutes_monthly": {"linux-x64-default": 1000.0, "linux-x64-16-core": 500.0},
+            "repo_visibility": "public",
+        }
+
+        _, total, _ = ccvc.compute_current_vendor_cost(
+            usage_profile, {"linux-x64-default": 0.006, "linux-x64-16-core": 0.032},
+            "github-actions", vendor_entry=self.FREE_TIER_VENDOR,
+        )
+
+        assert total == pytest.approx(16.0)
+
+    def test_report_explains_why_the_rows_are_zero(self):
+        report = ccvc.render_cost_report(
+            build_usage_profile(repo_visibility="public"),
+            [{"runner_class": "linux-x64-default", "monthly_minutes": 1000.0,
+              "rate_per_minute": 0, "monthly_cost": 0, "free_on_public_repo": True}],
+            0, "github-actions", "2026-08-02", "0.2.0",
+        )
+
+        assert "does not charge for on public repositories" in report
+        assert "This repository is public" in report
+
+    def test_report_discloses_the_included_minutes_allowance(self):
+        report = ccvc.render_cost_report(
+            build_usage_profile(),
+            [{"runner_class": "linux-x64-default", "monthly_minutes": 1000.0,
+              "rate_per_minute": 0.006, "monthly_cost": 6.0}],
+            6.0, "github-actions", "2026-08-02", "0.2.0",
+            included_minutes_note="Team includes 3,000 minutes/month account-wide.",
+        )
+
+        assert "Included minutes:" in report
+        assert "3,000" in report
+        # disclosed, not deducted
+        assert "Total estimated monthly cost: $6.00" in report
+
+    def test_end_to_end_public_repo_against_the_real_catalog(self, tmp_path):
+        usage_path = write_usage_profile(
+            tmp_path,
+            repo_visibility="public",
+            per_class_minutes_monthly={"linux-x64-default": 124924.77},
+        )
+        output_path = tmp_path / "ci-cost-report.md"
+
+        ccvc.main([
+            str(usage_path),
+            "--pricing-catalog", REAL_CATALOG_PATH,
+            "--vendor", "github-actions",
+            "--output", str(output_path),
+        ])
+
+        content = output_path.read_text()
+        assert "Total estimated monthly cost: $0.00" in content
+        assert "public repositories" in content

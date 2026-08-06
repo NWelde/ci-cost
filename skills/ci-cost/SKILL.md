@@ -34,14 +34,25 @@ this is a skill and not a script with a print statement.
 
 ## The one invariant that matters
 
-**A vendor that cannot run part of the workload must never be presentable as a
-cheaper alternative.** Such a vendor's total covers only the classes it can
-run, so it is smaller, so it sorts to the top and reads as the bargain. Example:
-Starsling has no macOS runners, so for an iOS repo it scores $20.00/mo against
-GitHub's $49.84 — while being unable to build the app at all.
+**A vendor whose total does not cover the whole cost must never be presentable
+as a cheaper alternative.** Such a total is smaller than the vendor really is,
+so it sorts to the top and reads as the bargain. Two different flags mark the
+two ways this happens, and both must be read before calling anything cheapest:
 
-`is_like_for_like: false` is what marks this. Never call a vendor cheapest, or
-compare its total to another, without reading that flag first.
+- **`is_like_for_like: false`** — the vendor cannot run part of the workload,
+  so its total prices only the classes it can run. Starsling has no macOS
+  runners, so for an iOS repo it scores $20.00/mo against GitHub's $49.84 —
+  while being unable to build the app at all.
+- **`has_unmodeled_fees: true`** (equivalently `base_monthly_cost: null`) — the
+  vendor charges a fixed fee the catalog cannot state as one number, so its
+  total is the usage leg alone. RunsOn is the live case: its per-minute rates
+  are an AWS pass-through with no markup, which makes it the cheapest row in
+  most tables, while a separate tiered annual license fee in euros sits outside
+  the figure entirely.
+
+A vendor carrying either flag can still be reported — it may well be the right
+answer — but only with the gap stated in the same breath, never as a bare
+"cheapest" or a bare dollar difference.
 
 ## Phases
 
@@ -157,7 +168,15 @@ path relative to cwd points into their project, not into the skill.
    | Field | What it means |
    |---|---|
    | `current_vendor_monthly_cost` | measured spend today |
-   | `vendors[].total_monthly_cost` | modeled monthly cost |
+   | `vendors[].total_monthly_cost` | modeled monthly cost — usage plus fixed fee |
+   | `vendors[].usage_monthly_cost` | the measured minutes alone |
+   | `vendors[].base_monthly_cost` | fixed monthly fee; `0` = verified none, **`null` = one exists and can't be priced** |
+   | `vendors[].base_cost_note` | what that unpriceable fee is — present only when `base_monthly_cost` is `null` |
+   | `vendors[].has_unmodeled_fees` | **true = the total is a floor, not a figure** |
+   | `vendors[].notes` | per-runner-class caveats from the catalog (beta tiers, nearest-size matches) |
+   | `vendors[].included_minutes_note` | a plan allowance that exists but was **not** subtracted |
+   | `usage.repo_visibility` | `"public"` or `"private"` |
+   | `vendors[].line_items[].free_on_public_repo` | this class costs $0 because the repo is public |
    | `vendors[].is_like_for_like` | **false = cannot run part of the workload** |
    | `vendors[].excluded_line_items` | the classes it can't run, with minutes |
    | `vendors[].excluded_cost_on_current_vendor` | what those minutes cost today — **absent when nothing is excluded, `null` when the current vendor has no rate for them either** |
@@ -168,13 +187,49 @@ path relative to cwd points into their project, not into the skill.
    `vendors` is sorted by total, and **that ordering is not a ranking** — the
    payload's own `ordering_note` says so.
 
+   Three things about the totals, each of which changes what you can say:
+
+   - **`total_monthly_cost` already includes `base_monthly_cost`.** Don't add
+     the fee again, and don't present `usage_monthly_cost` as the vendor's
+     cost. Showing the split is useful ("$179.46 of minutes plus a $20.00/mo
+     plan fee"); presenting either half as the total is wrong.
+   - **A `null` base fee is not a zero.** The vendor's total covers usage only.
+     Say what `base_cost_note` says and call the total a floor. Never estimate
+     the fee, convert a currency, or pick a number out of the tier range.
+   - **`included_minutes_note` is disclosed, not deducted.** A plan allowance
+     belongs to the account and is shared across every repo under it, which a
+     one-repo audit cannot see. Report the allowance exists and that the total
+     does not net it out. Never subtract it yourself.
+
 4. **Write the report** to `ci-cost-report.md`. Lead with measured current
-   spend, then the cheapest alternative *that can run the whole workload*, with
-   the difference in dollars per month. If nothing is cheaper, say so plainly —
-   a report that finds no saving is a result, not a failure.
+   spend, then the cheapest alternative *that can run the whole workload and
+   whose full cost is known*, with the difference in dollars per month. If
+   nothing is cheaper, say so plainly — a report that finds no saving is a
+   result, not a failure.
+
+   **If `usage.repo_visibility` is `"public"`, say so at the top.** GitHub does
+   not charge for standard hosted runners on public repositories, so the
+   measured spend will be $0 or close to it, and a reader who skips that
+   sentence will think the audit failed. Larger (sized) runners are still
+   billed on public repos, so a public repo with a non-zero total is normal and
+   the sized classes are why. Note that the cross-vendor totals do *not* get
+   this treatment — a third-party runner host bills an open-source project like
+   anyone else, which is exactly what makes the comparison meaningful here.
 
    Then the comparison table: vendor, modeled monthly cost, pricing-model basis,
-   plan tier assumed, catalog snapshot date.
+   plan tier assumed, catalog snapshot date. Where `base_monthly_cost` is
+   non-zero, show the split rather than only the total — a $20/mo plan fee is
+   something a reader needs to see, not infer. Where a vendor has `notes`,
+   surface the ones that bear on a figure you are quoting (a beta rate that may
+   move, a class matched to the nearest available size); they are the caveats
+   behind the number.
+
+   Vendors with `has_unmodeled_fees: true` stay in the table — their usage leg
+   is real — but every mention of their total must carry the fee. Quote
+   `base_cost_note` and call the total a floor. Such a vendor is never the
+   bare answer to "what's cheapest": if it sorts top, say it is cheapest *on
+   minutes* and that its fixed fee is unpriced, so the comparison is
+   incomplete rather than favourable.
 
    Vendors that can't run the full workload go in their own section, never mixed
    into the ranking. State what each can't run and what those minutes cost
@@ -218,13 +273,22 @@ The scannable rule list; each is detailed in the phase named in parentheses.
   `58.4032` as `$58.40` is presentation and is fine. Deciding a number looks
   wrong and changing it is not — if a figure looks impossible, say so and stop
   (phases 3–4).
-- **Fill in a missing rate.** Vendors in `could_not_price` stay unpriced, and a
-  `null` excluded cost stays unavailable. Your training data's idea of a
-  vendor's pricing is exactly the confident-wrong-number this tool exists to
-  avoid (phase 4).
-- **Call a vendor cheapest without checking `is_like_for_like`** — or mix a
-  partial total into the ranked table, or compare a partial total to a full one
-  ("The one invariant that matters").
+- **Fill in a missing rate or a missing fee.** Vendors in `could_not_price`
+  stay unpriced, a `null` excluded cost stays unavailable, and a `null`
+  `base_monthly_cost` stays unpriced — do not convert the currency, pick a
+  point in the tier range, or otherwise turn `base_cost_note` into a number.
+  Your training data's idea of a vendor's pricing is exactly the
+  confident-wrong-number this tool exists to avoid (phases 3–4).
+- **Subtract an included-minutes allowance.** `included_minutes_note` is
+  disclosed, never netted out: the allowance is account-wide and this audit
+  sees one repo (phase 3).
+- **Call a vendor cheapest without checking both `is_like_for_like` and
+  `has_unmodeled_fees`** — or mix such a total into the ranked table, or
+  compare it head-to-head with a complete one ("The one invariant that
+  matters").
+- **Report a public repo's $0 without saying it is a public repo.** A table of
+  zeroes with no explanation reads as a broken audit rather than a free one
+  (phase 4).
 - **Prescribe.** Report the cost difference; never tell anyone to migrate and
   never frame a vendor as a recommendation. Whether an $8/month saving justifies
   changing CI provider depends on things you cannot see (phase 4).

@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -28,6 +29,10 @@ PER_PAGE = 50
 # does throttle bursts via undocumented secondary rate limits, so this stays
 # well under anything likely to trip that.
 JOB_FETCH_CONCURRENCY = 10
+
+# `gh auth token` reads a local config file; it should return instantly. The
+# timeout exists so a wedged CLI can't hang the audit indefinitely.
+GH_CLI_TOKEN_TIMEOUT_SECONDS = 10
 
 OS_NAME_BY_LABEL_PREFIX = {
     "ubuntu": "linux",
@@ -101,6 +106,7 @@ class UsageProfile:
     sampled_job_count: int
     max_runs_used: int
     max_runs_auto: bool
+    repo_visibility: str = "private"
     window_possibly_truncated: bool = False
     estimated_runs_per_day: float = None
     low_confidence: bool = False
@@ -117,6 +123,7 @@ class UsageProfile:
             "sampled_job_count": self.sampled_job_count,
             "max_runs_used": self.max_runs_used,
             "max_runs_auto": self.max_runs_auto,
+            "repo_visibility": self.repo_visibility,
             "window_possibly_truncated": self.window_possibly_truncated,
             "estimated_runs_per_day": (
                 round(self.estimated_runs_per_day, 2)
@@ -133,21 +140,55 @@ class UsageProfile:
         }
 
 
-def read_github_token_from_env():
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if not token:
-        raise GitHubApiError(
-            "No GitHub token found in the GITHUB_TOKEN or GH_TOKEN "
-            "environment variable."
+def read_github_token_from_gh_cli():
+    """Ask an installed `gh` for its stored token, or return None.
+
+    Most people authenticate once with `gh auth login` and never export a
+    token, so env-only lookup fails on a machine that is, by any ordinary
+    reading, already authenticated. Returns None for every "gh can't help"
+    case — not installed, not on PATH, not logged in — so the caller reports
+    the absence of a token rather than a subprocess failure.
+    """
+    try:
+        result = subprocess.run(
+            ["gh", "auth", "token"],
+            capture_output=True,
+            text=True,
+            timeout=GH_CLI_TOKEN_TIMEOUT_SECONDS,
         )
-    return token
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def read_github_token():
+    """The token to authenticate with, from the environment or `gh`.
+
+    Environment first: an explicitly exported token is a deliberate choice
+    about which identity to use, and must win over whatever account `gh`
+    happens to be logged into.
+    """
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        return token
+
+    token = read_github_token_from_gh_cli()
+    if token:
+        return token
+
+    raise GitHubApiError(
+        "No GitHub token found. Set GITHUB_TOKEN or GH_TOKEN, or "
+        "authenticate the GitHub CLI with `gh auth login`."
+    )
 
 
 def call_github_api(path, params=None):
     # Token is read here only to build the request header for this one call —
     # it is never stored on module state, logged, or included below in any
     # exception message.
-    token = read_github_token_from_env()
+    token = read_github_token()
     url = f"{API_ROOT}{path}"
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
@@ -179,6 +220,16 @@ def fetch_all_pages_from_github_api(path, list_key, params=None, max_items=None)
         if len(batch) < PER_PAGE:
             return items
         page += 1
+
+
+def fetch_repo_visibility(owner, repo):
+    """"public" or "private" for the audited repo.
+
+    GitHub bills standard hosted runners at $0 on public repositories, so
+    without this the audit reports a confident four-figure monthly spend to
+    an open-source project whose real Actions bill is nothing.
+    """
+    return "public" if not call_github_api(f"/repos/{owner}/{repo}").get("private") else "private"
 
 
 def list_workflow_runs(owner, repo, since=None, max_runs=200):
@@ -376,6 +427,7 @@ def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=None, labe
         max_runs, estimated_runs_per_day = estimate_max_runs(owner, repo, window_days)
 
     since = datetime.now(timezone.utc) - timedelta(days=window_days)
+    repo_visibility = fetch_repo_visibility(owner, repo)
     runs = list_workflow_runs(owner, repo, since=since, max_runs=max_runs)
     # The cap being hit means there may be more runs in the window that
     # weren't sampled — the monthly extrapolation below is still computed
@@ -436,6 +488,7 @@ def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=None, labe
         sampled_job_count=job_count,
         max_runs_used=max_runs,
         max_runs_auto=max_runs_auto,
+        repo_visibility=repo_visibility,
         window_possibly_truncated=window_possibly_truncated,
         estimated_runs_per_day=estimated_runs_per_day,
         low_confidence=low_confidence,
