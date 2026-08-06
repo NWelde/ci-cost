@@ -7,10 +7,14 @@ on:
     branches: [master]
   pull_request:
 
-# A second push to the same branch makes the first run's result irrelevant.
+# A second push to the same branch makes the first run's result irrelevant —
+# but only on a branch still being worked on. On master every commit is a
+# published state that someone may later bisect to or install from, so its runs
+# are allowed to finish even when a newer one has started; otherwise a quick
+# follow-up push leaves the commit before it with no verdict at all.
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   test:
