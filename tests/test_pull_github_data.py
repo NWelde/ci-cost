@@ -305,6 +305,108 @@ class TestJobDurationMinutes:
 
 
 # ---------------------------------------------------------------------------
+# estimate_max_runs
+# ---------------------------------------------------------------------------
+
+class TestEstimateMaxRuns:
+    def _iso(self, dt):
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def test_projects_recent_activity_across_the_window_with_margin(self, monkeypatch):
+        # 20 runs spread evenly over the most recent 10 days -> 2 runs/day.
+        # For a 30-day window that projects to 60 runs before margin, which
+        # is still well under the floor, so the floor should win.
+        now = datetime.now(timezone.utc)
+        sample = [
+            {"id": i, "created_at": self._iso(now - timedelta(days=i / 2))}
+            for i in range(20)
+        ]
+
+        monkeypatch.setattr(
+            pgd,
+            "fetch_all_pages_from_github_api",
+            lambda path, list_key=None, params=None, max_items=None: sample,
+        )
+
+        max_runs, runs_per_day = pgd.estimate_max_runs("acme", "widgets", window_days=30)
+
+        # span is 9.5 days (ids 0..19 at half-day steps), so 20 / 9.5 runs/day.
+        assert runs_per_day == pytest.approx(20 / 9.5, rel=1e-6)
+        assert max_runs == pgd.MAX_RUNS_FLOOR
+
+    def test_busy_repo_projects_above_the_floor(self, monkeypatch):
+        # 50 runs spread over the most recent 1 day -> 50 runs/day. Over a
+        # 90-day window with the safety margin that's well above the floor,
+        # so the projected estimate (clamped to the ceiling) should be used.
+        now = datetime.now(timezone.utc)
+        sample = [
+            {"id": i, "created_at": self._iso(now - timedelta(days=i / 50))}
+            for i in range(50)
+        ]
+
+        monkeypatch.setattr(
+            pgd,
+            "fetch_all_pages_from_github_api",
+            lambda path, list_key=None, params=None, max_items=None: sample,
+        )
+
+        max_runs, runs_per_day = pgd.estimate_max_runs("acme", "widgets", window_days=90)
+
+        expected = int(min(runs_per_day * 90 * pgd.MAX_RUNS_SAFETY_MARGIN, pgd.MAX_RUNS_CEILING))
+        assert max_runs == expected
+        assert max_runs > pgd.MAX_RUNS_FLOOR
+
+    def test_clamps_to_ceiling_for_an_extremely_busy_repo(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        # 50 runs within the last hour -> a huge runs/day rate.
+        sample = [
+            {"id": i, "created_at": self._iso(now - timedelta(minutes=i))}
+            for i in range(50)
+        ]
+
+        monkeypatch.setattr(
+            pgd,
+            "fetch_all_pages_from_github_api",
+            lambda path, list_key=None, params=None, max_items=None: sample,
+        )
+
+        max_runs, runs_per_day = pgd.estimate_max_runs("acme", "widgets", window_days=90)
+
+        assert max_runs == pgd.MAX_RUNS_CEILING
+
+    def test_fewer_than_two_runs_falls_back_to_the_floor_with_no_rate(self, monkeypatch):
+        monkeypatch.setattr(
+            pgd,
+            "fetch_all_pages_from_github_api",
+            lambda path, list_key=None, params=None, max_items=None: [],
+        )
+
+        max_runs, runs_per_day = pgd.estimate_max_runs("acme", "widgets", window_days=30)
+
+        assert max_runs == pgd.MAX_RUNS_FLOOR
+        assert runs_per_day is None
+
+    def test_requests_a_single_page_with_no_since_filter(self, monkeypatch):
+        captured = {}
+
+        def fake_fetch(path, list_key=None, params=None, max_items=None):
+            captured["path"] = path
+            captured["list_key"] = list_key
+            captured["params"] = params
+            captured["max_items"] = max_items
+            return []
+
+        monkeypatch.setattr(pgd, "fetch_all_pages_from_github_api", fake_fetch)
+
+        pgd.estimate_max_runs("acme", "widgets", window_days=30)
+
+        assert captured["path"] == "/repos/acme/widgets/actions/runs"
+        assert captured["list_key"] == "workflow_runs"
+        assert captured["params"] == {}
+        assert captured["max_items"] == pgd.PER_PAGE
+
+
+# ---------------------------------------------------------------------------
 # sample_usage
 # ---------------------------------------------------------------------------
 
@@ -396,7 +498,7 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
 
-        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
 
         assert profile.sampled_job_count == 0
         assert profile.per_class_minutes_sampled == {}
@@ -418,7 +520,7 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
 
-        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
         assert profile.sampled_days == pytest.approx(1.0, abs=0.01)
         assert profile.low_confidence is True
         assert profile.sampled_job_count == 1
@@ -438,7 +540,7 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
 
-        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
         assert profile.low_confidence is False
         assert profile.sampled_job_count == 1
 
@@ -472,7 +574,7 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
 
-        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
 
         assert profile.sampled_job_count == 1
         assert profile.per_class_minutes_sampled == {"linux-x64-default": pytest.approx(10.0)}
@@ -481,7 +583,7 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: [])
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: [])
 
-        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=14)
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=14, max_runs=200)
 
         assert profile.sampled_run_count == 0
         assert profile.sampled_job_count == 0
@@ -505,12 +607,13 @@ class TestSampleUsage:
 
         # Without an alias, this label is unrecognized.
         with pytest.raises(pgd.UnrecognizedRunnerLabelError):
-            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
 
         profile = pgd.sample_ci_usage_from_github(
             "acme",
             "widgets",
             window_days=30,
+            max_runs=200,
             label_aliases={"ubuntu-latest-16-core-oss": "linux-x64-16-core"},
         )
         assert profile.per_class_minutes_sampled == {"linux-x64-16-core": pytest.approx(10.0)}
@@ -544,7 +647,7 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", fake_list_jobs_for_run)
 
-        pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+        pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
 
         assert len(concurrent_calls) == run_count
 
@@ -569,7 +672,7 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", fake_list_jobs_for_run)
 
-        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
 
         assert profile.sampled_job_count == run_count
         assert profile.per_class_minutes_sampled["linux-x64-default"] == pytest.approx(float(run_count))
@@ -590,7 +693,7 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_jobs_for_run", fake_list_jobs_for_run)
 
         with pytest.raises(pgd.GitHubApiError):
-            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
 
     def test_unrecognized_label_from_one_job_still_raises_and_stops_the_sample(self, monkeypatch):
         now = datetime.now(timezone.utc)
@@ -608,7 +711,75 @@ class TestSampleUsage:
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
 
         with pytest.raises(pgd.UnrecognizedRunnerLabelError):
-            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+            pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
+
+
+# ---------------------------------------------------------------------------
+# sample_usage: auto-sized --max-runs
+# ---------------------------------------------------------------------------
+
+class TestSampleUsageAutoMaxRuns:
+    def _iso(self, dt):
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def test_max_runs_none_triggers_auto_estimate_and_records_it(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=1))}]
+
+        monkeypatch.setattr(pgd, "estimate_max_runs", lambda owner, repo, window_days: (350, 12.5))
+        monkeypatch.setattr(
+            pgd,
+            "list_workflow_runs",
+            lambda owner, repo, since=None, max_runs=None: runs if max_runs == 350 else (_ for _ in ()).throw(
+                AssertionError(f"expected the auto-estimated cap, got max_runs={max_runs}")
+            ),
+        )
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: [])
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=None)
+
+        assert profile.max_runs_used == 350
+        assert profile.max_runs_auto is True
+        assert profile.estimated_runs_per_day == pytest.approx(12.5)
+        assert profile.window_possibly_truncated is False
+
+    def test_explicit_max_runs_skips_the_estimate(self, monkeypatch):
+        def fail_if_called(owner, repo, window_days):
+            raise AssertionError("estimate_max_runs should not run when max_runs is given explicitly")
+
+        monkeypatch.setattr(pgd, "estimate_max_runs", fail_if_called)
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: [])
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: [])
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=75)
+
+        assert profile.max_runs_used == 75
+        assert profile.max_runs_auto is False
+        assert profile.estimated_runs_per_day is None
+
+    def test_window_possibly_truncated_when_sampled_run_count_hits_the_cap(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": i, "created_at": self._iso(now - timedelta(days=1))} for i in range(5)]
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: [])
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=5)
+
+        assert profile.sampled_run_count == 5
+        assert profile.window_possibly_truncated is True
+
+    def test_window_not_truncated_when_sample_falls_short_of_the_cap(self, monkeypatch):
+        now = datetime.now(timezone.utc)
+        runs = [{"id": 1, "created_at": self._iso(now - timedelta(days=1))}]
+
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: [])
+
+        profile = pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30, max_runs=200)
+
+        assert profile.sampled_run_count == 1
+        assert profile.window_possibly_truncated is False
 
 
 # ---------------------------------------------------------------------------
@@ -708,6 +879,10 @@ class TestUsageProfileToDict:
             sampled_days=9.87,
             sampled_run_count=5,
             sampled_job_count=12,
+            max_runs_used=200,
+            max_runs_auto=True,
+            window_possibly_truncated=False,
+            estimated_runs_per_day=3.456,
             per_class_minutes_sampled={"linux": 123.456, "windows": 10.001},
             per_class_minutes_monthly={"linux": 987.654, "windows": 33.336},
         )
@@ -720,6 +895,10 @@ class TestUsageProfileToDict:
             "sampled_days": 9.87,
             "sampled_run_count": 5,
             "sampled_job_count": 12,
+            "max_runs_used": 200,
+            "max_runs_auto": True,
+            "window_possibly_truncated": False,
+            "estimated_runs_per_day": 3.46,
             "low_confidence": False,
             "per_class_minutes_sampled": {"linux": 123.46, "windows": 10.0},
             "per_class_minutes_monthly": {"linux": 987.65, "windows": 33.34},
@@ -733,10 +912,14 @@ class TestUsageProfileToDict:
             sampled_days=1.0,
             sampled_run_count=0,
             sampled_job_count=0,
+            max_runs_used=200,
+            max_runs_auto=False,
         )
         d = profile.to_dict()
         assert d["per_class_minutes_sampled"] == {}
         assert d["per_class_minutes_monthly"] == {}
+        assert d["estimated_runs_per_day"] is None
+        assert d["window_possibly_truncated"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -844,6 +1027,7 @@ class TestMainOutputFlag:
         ]
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+        monkeypatch.setattr(pgd, "estimate_max_runs", lambda owner, repo, window_days: (200, None))
 
     def _write_minimal_catalog(self, tmp_path):
         catalog_path = tmp_path / "pricing-catalog.json"
@@ -949,6 +1133,7 @@ class TestMainOutputFlag:
         ]
         monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
         monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+        monkeypatch.setattr(pgd, "estimate_max_runs", lambda owner, repo, window_days: (200, None))
 
         catalog_path = tmp_path / "pricing-catalog.json"
         catalog_path.write_text(json.dumps({
