@@ -39,7 +39,6 @@ you are auditing.
 
 ## Contents
 
-- [Why not just multiply minutes by a rate?](#why-not-just-multiply-minutes-by-a-rate)
 - [Using it with `ci-speedup` and `ci-score`](#using-it-with-ci-speedup-and-ci-score)
 - [Example: `facebook/react`](#example-facebookreact)
 - [Install](#install)
@@ -54,34 +53,6 @@ you are auditing.
 - [Contributing a vendor rate](#contributing-a-vendor-rate)
 - [Development](#development)
 - [License](#license)
-
----
-
-## Why not just multiply minutes by a rate?
-
-Because that is where the answer goes wrong, quietly and in the expensive
-direction. The arithmetic is trivial; being *right* is not. A careful person
-doing this in a spreadsheet has four ways to end up confidently wrong:
-
-| The trap | What `ci-cost` does |
-|---|---|
-| A vendor's headline per-minute rate omits a **fixed monthly fee** — RunsOn charges a tiered annual license in euros; Depot's plan has a $20/mo base | Fees are part of the total (`base_monthly_cost`), and a fee that can't be stated as one number flags the vendor `has_unmodeled_fees` so it can't be presented as cheapest |
-| A vendor **can't run part of your workload** — a Linux-only host priced against an iOS repo drops every macOS minute, so it looks cheapest while being unable to build the app | `is_like_for_like: false` pulls it out of the ranking entirely, and reports what those minutes cost you today |
-| **Public repositories are free** on GitHub's standard runners, so a "saving" can be negative | Repo visibility is detected and priced accordingly |
-| A **plan allowance** looks like a discount, but it belongs to the whole account | Disclosed, never silently subtracted from one repo |
-
-The other half of the work is the rate catalog itself: eight vendors,
-hand-verified against their live pricing pages, with each runner class mapped
-to the vendor's own equivalent and a source quote behind every number. Some of
-those rates only appear behind a vCPU slider or a client-side tab — they were
-read off by hand. That is the part you would otherwise spend an afternoon on,
-and again whenever a vendor changes pricing.
-
-**What this deliberately is not:** a billing dashboard. GitHub's own billing
-page and usage export already tell you exactly what you were charged, and for
-that question they are the source of truth — `ci-cost` samples run history and
-extrapolates, which is an estimate of a number you can look up. The part with
-no substitute is the cross-vendor replay and the guardrails above.
 
 ---
 
@@ -368,6 +339,12 @@ catalog.
 Determinism is a claim about the math, not about the rates — and not about the
 prose. The computed table is reproducible; the wording of an agent-written
 report is not.
+
+Every rate is hand-verified against the vendor's live pricing page before it
+lands, with each runner class mapped to that vendor's own equivalent and a
+source quote recorded behind the number. Some rates are only visible behind a
+vCPU slider or a client-side tab and were read off by hand. See
+[contributing a vendor rate](#contributing-a-vendor-rate).
 
 Catalog **v0.2.0** currently prices 8 vendors: `github-actions`, `gitlab-ci`,
 `starsling`, `warpbuild`, `ubicloud`, `depot`, `blacksmith`, `runs-on`.
