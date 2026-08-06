@@ -113,29 +113,47 @@ path relative to cwd points into their project, not into the skill.
    into an integer and pass it as `--window-days N` — the script's own
    default only applies if you skip asking, which you should not do.
 
-   **In that same question, surface the run cap.** `--max-runs` defaults to
-   200 regardless of window: a wide window on a busy repo can still only
-   sample its newest 200 runs unless the user raises it. Say so plainly when
-   the requested window could plausibly hold more than 200 runs (e.g. "3
-   months" on an actively-building repo), and name the cost of raising it —
-   one extra GitHub API call per additional run, fetched 10 at a time, so a
-   much bigger sample takes proportionally longer and carries a small chance
-   of tripping GitHub's secondary rate limits. Let the user pick a number (or
-   explicitly keep 200); pass whatever they choose as `--max-runs N`. If they
-   have no opinion, 200 is a reasonable default and doesn't need separate
-   confirmation the way the window does.
+   **You do not need to ask about `--max-runs` up front.** `--max-runs` is the
+   cap on how many workflow runs get sampled — each additional run beyond the
+   cap is one more GitHub API call, so the cap exists to bound wall-clock time
+   and stay well under GitHub's secondary rate limits, not to limit accuracy
+   on purpose. Left unset, `pull_github_data.py` auto-sizes it: it samples the
+   repo's own recent run frequency and projects that rate across the
+   requested window (with headroom), clamped to a sane range, so a quiet repo
+   and a very active one don't get the same fixed number. Just run the
+   command with `--window-days` and let it pick the cap — only pass
+   `--max-runs N` yourself if the user has explicitly stated a number.
 
-   Two things worth surfacing regardless of which window/cap is used:
+   **After running it, always tell the user what cap was used and why** —
+   don't let this happen silently. Read `max_runs_used` and
+   `max_runs_auto` from the output:
+   - If `max_runs_auto` is true, say something like: "Sampled up to
+     `max_runs_used` runs (auto-sized from this repo's recent activity of
+     about `estimated_runs_per_day` runs/day over the `window_days`-day
+     window you asked for)." Briefly explain what the cap is if it's the
+     first time this repo has been audited in the conversation: it bounds how
+     many runs get fetched, to keep the pull fast and avoid GitHub's
+     secondary rate limits.
+   - If `window_possibly_truncated` is true, the cap was actually hit — there
+     may be more runs in the requested window than got sampled, so the
+     monthly extrapolation could undercount a repo that's busier than its
+     own recent-activity estimate suggested. Say so plainly. If `max_runs_auto`
+     is also true (the auto-estimate itself wasn't enough), mention this is a
+     known limitation of how much GitHub Actions history can be pulled
+     quickly, and that a future version of `ci-cost` aims to sample more
+     efficiently here — for now, the reported numbers still reflect exactly
+     what was sampled, just say the sample may not reach the full window.
+   - If the user wants a larger or smaller cap than the auto-estimate, that's
+     a normal override — pass their number as `--max-runs N` and skip the
+     auto-sizing explanation.
+
+   Two more things worth surfacing regardless of window/cap:
    - `usage.low_confidence` in the output means the *earliest sampled run* was
      under a day old, not that the window/count was too small in general — a
      wide window on a quiet repo can still come back `low_confidence: true`.
    - A narrower window trades accuracy for speed: fewer days of a bursty repo
      can extrapolate to a very different monthly figure than a wider one. If
      you narrow the window, say so in the report, not just in this command.
-     The reverse also applies: if the user kept `--max-runs` at 200 and the
-     window looks wider than 200 runs could plausibly cover, say so in the
-     report — the sample may not reach as far back as the stated window
-     implies.
 
 2. **Build the comparison.**
    ```bash

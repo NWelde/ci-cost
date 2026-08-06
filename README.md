@@ -183,6 +183,31 @@ A report opens with your measured monthly spend and the cheapest alternative
 vendor, modeled monthly cost, pricing-model basis, plan tier assumed, catalog
 snapshot date.
 
+Here is the core of a real run against the React repository:
+
+> **$437.48/month** on GitHub Actions, modeled from 2,574 sampled jobs across
+> 200 runs, extrapolating to **72,912.51 minutes/month** — all of it on one
+> runner class, `linux-x64-default`.
+>
+> The cheapest alternative that can run the whole workload:
+> **runs-on — $72.91/month**, a difference of **$364.56/month** (about 83%
+> lower).
+
+| Vendor | Modeled monthly cost | Pricing model | Plan tier assumed | Snapshot |
+|---|---|---|---|---|
+| runs-on | $72.91 | self-hosted compute estimate | Commercial Starter (annual license; AWS compute billed by AWS) | 2026-08-04 |
+| ubicloud | $116.66 | per-minute by runner class | Premium Runners (pay-as-you-go) | 2026-08-04 |
+| blacksmith | $291.65 | per-minute by runner class | Pay-as-you-go | 2026-08-04 |
+| depot | $291.65 | per-minute by runner class | Developer ($20/mo base + PAYG overage) | 2026-08-04 |
+| starsling | $291.65 | per-minute by runner class | Usage-based (pay-as-you-go) | 2026-08-03 |
+| warpbuild | $291.65 | per-minute by runner class | Cloud Runners (pay-as-you-go) | 2026-08-04 |
+| **github-actions (current)** | **$437.48** | per-minute by runner class | Team (pay-as-you-go) | 2026-08-02 |
+| gitlab-ci | $729.13 | per-minute by runner class | GitLab.com SaaS hosted runners, compute-minutes add-on | 2026-08-03 |
+
+The full report — including the sampling caveat it leads with, why `runs-on`'s
+number is not a like-for-like *billing* model, and the provenance block — is in
+[`examples/react-audit.md`](examples/react-audit.md).
+
 That "can actually run your workload" qualifier is the point. Vendors differ in
 what they *offer*, not just what they charge. A Linux-only vendor priced against
 an iOS repo produces a total that excludes every macOS minute — it looks like
@@ -268,6 +293,7 @@ maintainers/ci-cost/     catalog authoring; never copied into an install
   scripts/               scraping, draft validation, catalog PRs
 
 tests/                   flat, one test module per feature
+examples/                a real report, kept for reference
 ```
 
 Everything under `maintainers/` is for whoever keeps the pricing catalog

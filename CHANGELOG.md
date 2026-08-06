@@ -13,6 +13,26 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-08-05** — **`--max-runs` is now auto-sized to the repo's own recent
+  activity instead of a fixed default, and the skill always tells the user
+  what value it used.** `pull_github_data.py` gained `estimate_max_runs`,
+  which samples one page of the repo's most recent runs (no `since` filter),
+  measures a real runs/day rate from it, and projects that rate across
+  `--window-days` with a safety margin, clamped to `[MAX_RUNS_FLOOR=200,
+  MAX_RUNS_CEILING=2000]`. `--max-runs` now defaults to this estimate rather
+  than a flat `200`; passing `--max-runs N` explicitly still overrides it.
+  `UsageProfile`/the JSON output gained `max_runs_used`, `max_runs_auto`,
+  `estimated_runs_per_day`, and `window_possibly_truncated` (true when the
+  sample actually hit the cap, meaning the requested window may not be fully
+  covered). SKILL.md's Phase 1 no longer asks the user to pick a cap up
+  front — it runs sampling with the auto-estimate, then always reports back
+  what cap was used and why, explains what "max runs" means the first time,
+  and — when the cap was hit even after auto-sizing — tells the user this is
+  a known limitation of how much history can be pulled quickly and that a
+  future version aims to sample more efficiently, rather than silently
+  under-counting a busier-than-estimated repo. This supersedes the prior
+  approach below of asking the user to set the cap manually before every run.
+
 - **2026-08-05** — **Every catalog vendor must now declare a fixed monthly
   fee, and it is part of the total.** `base_monthly_cost` is a required
   field with the same three-state discipline as `runner_class_equivalents`:
@@ -71,20 +91,6 @@ unversioned and updates by reinstall from `master`.
   out here would attribute an account-wide allowance to a single repo, which
   is a guess dressed as arithmetic. Considered and rejected: asking the user
   their plan tier and subtracting it anyway.
-
-### Fixed
-
-- **2026-08-05** — **An authenticated `gh` now actually works.** The README
-  and SKILL.md both said an authenticated GitHub CLI was sufficient;
-  `read_github_token_from_env` read only `GITHUB_TOKEN` / `GH_TOKEN`. Anyone
-  who had run `gh auth login` and exported nothing — the common case — hit
-  "No GitHub token found" on the very first command of the audit.
-  `read_github_token` now falls back to `gh auth token`. An environment
-  token still wins, since exporting one is a deliberate choice of identity
-  that must beat whatever account `gh` happens to be logged into. Every
-  gh-can't-help case (not installed, not logged in, empty output, timeout)
-  returns None so the user gets the missing-token message rather than a
-  subprocess traceback.
 
 - **2026-08-05** — **`ci-cost` SKILL.md's Phase 1 now asks about the
   `--max-runs` cap in the same breath as the window-days question, instead
@@ -169,6 +175,20 @@ unversioned and updates by reinstall from `master`.
   asks which of the two questions applies before writing any alias, and the
   "never do" list gained a rule against guessing which one or accepting an
   unvalidated vendor id.
+
+### Fixed
+
+- **2026-08-05** — **An authenticated `gh` now actually works.** The README
+  and SKILL.md both said an authenticated GitHub CLI was sufficient;
+  `read_github_token_from_env` read only `GITHUB_TOKEN` / `GH_TOKEN`. Anyone
+  who had run `gh auth login` and exported nothing — the common case — hit
+  "No GitHub token found" on the very first command of the audit.
+  `read_github_token` now falls back to `gh auth token`. An environment
+  token still wins, since exporting one is a deliberate choice of identity
+  that must beat whatever account `gh` happens to be logged into. Every
+  gh-can't-help case (not installed, not logged in, empty output, timeout)
+  returns None so the user gets the missing-token message rather than a
+  subprocess traceback.
 
 ### Changed
 
