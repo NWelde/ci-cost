@@ -62,6 +62,16 @@ SIZED_RUNNER_PATTERN = re.compile(
 
 MIN_RELIABLE_SAMPLE_DAYS = 1.0
 
+# When --max-runs isn't given explicitly, the cap is sized to the repo's own
+# activity instead of one fixed number for every repo. MAX_RUNS_FLOOR keeps a
+# quiet repo from getting an oddly small cap from a noisy short sample;
+# MAX_RUNS_CEILING keeps a very busy repo from turning one estimate into an
+# unbounded number of per-run job-fetch calls. MAX_RUNS_SAFETY_MARGIN pads the
+# projection so a slightly-quieter-than-usual recent page doesn't undercount.
+MAX_RUNS_FLOOR = 200
+MAX_RUNS_CEILING = 2000
+MAX_RUNS_SAFETY_MARGIN = 1.2
+
 
 class UnrecognizedRunnerLabelError(ValueError):
     def __init__(self, labels):
@@ -89,6 +99,10 @@ class UsageProfile:
     sampled_days: float
     sampled_run_count: int
     sampled_job_count: int
+    max_runs_used: int
+    max_runs_auto: bool
+    window_possibly_truncated: bool = False
+    estimated_runs_per_day: float = None
     low_confidence: bool = False
     per_class_minutes_sampled: dict = field(default_factory=dict)
     per_class_minutes_monthly: dict = field(default_factory=dict)
@@ -101,6 +115,14 @@ class UsageProfile:
             "sampled_days": round(self.sampled_days, 2),
             "sampled_run_count": self.sampled_run_count,
             "sampled_job_count": self.sampled_job_count,
+            "max_runs_used": self.max_runs_used,
+            "max_runs_auto": self.max_runs_auto,
+            "window_possibly_truncated": self.window_possibly_truncated,
+            "estimated_runs_per_day": (
+                round(self.estimated_runs_per_day, 2)
+                if self.estimated_runs_per_day is not None
+                else None
+            ),
             "low_confidence": self.low_confidence,
             "per_class_minutes_sampled": {
                 k: round(v, 2) for k, v in self.per_class_minutes_sampled.items()
@@ -311,10 +333,55 @@ def compute_job_duration_minutes(job):
     return duration
 
 
-def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=200, label_aliases=None):
+def estimate_max_runs(owner, repo, window_days):
+    """Size a run cap to this repo's own recent activity instead of one
+    fixed number for every repo.
+
+    Fetches a single page of the most recent runs (no `since` filter, so it
+    reflects current activity regardless of the requested window) and
+    measures the real gap between the newest and oldest run in that page to
+    get a runs/day rate. That rate, projected across window_days with
+    MAX_RUNS_SAFETY_MARGIN of headroom, becomes the cap — clamped to
+    [MAX_RUNS_FLOOR, MAX_RUNS_CEILING].
+
+    Returns (max_runs, runs_per_day). runs_per_day is None when the repo has
+    fewer than 2 runs total, in which case there's nothing to project from
+    and the floor is used as-is.
+    """
+    sample = fetch_all_pages_from_github_api(
+        f"/repos/{owner}/{repo}/actions/runs",
+        list_key="workflow_runs",
+        params={},
+        max_items=PER_PAGE,
+    )
+    if len(sample) < 2:
+        return MAX_RUNS_FLOOR, None
+
+    timestamps = [parse_github_timestamp(run["created_at"]) for run in sample]
+    span_days = max(
+        (max(timestamps) - min(timestamps)).total_seconds() / 86400.0,
+        MIN_RELIABLE_SAMPLE_DAYS,
+    )
+    runs_per_day = len(sample) / span_days
+    projected = runs_per_day * window_days * MAX_RUNS_SAFETY_MARGIN
+    max_runs = int(min(max(projected, MAX_RUNS_FLOOR), MAX_RUNS_CEILING))
+    return max_runs, runs_per_day
+
+
+def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=None, label_aliases=None):
     label_aliases = label_aliases or {}
+    max_runs_auto = max_runs is None
+    estimated_runs_per_day = None
+    if max_runs_auto:
+        max_runs, estimated_runs_per_day = estimate_max_runs(owner, repo, window_days)
+
     since = datetime.now(timezone.utc) - timedelta(days=window_days)
     runs = list_workflow_runs(owner, repo, since=since, max_runs=max_runs)
+    # The cap being hit means there may be more runs in the window that
+    # weren't sampled — the monthly extrapolation below is still computed
+    # from whatever was fetched, so this is surfaced rather than silently
+    # under-counting a busier-than-estimated repo.
+    window_possibly_truncated = len(runs) >= max_runs
 
     per_class_minutes = defaultdict(float)
     job_count = 0
@@ -367,6 +434,10 @@ def sample_ci_usage_from_github(owner, repo, window_days=30, max_runs=200, label
         sampled_days=sampled_days,
         sampled_run_count=len(runs),
         sampled_job_count=job_count,
+        max_runs_used=max_runs,
+        max_runs_auto=max_runs_auto,
+        window_possibly_truncated=window_possibly_truncated,
+        estimated_runs_per_day=estimated_runs_per_day,
         low_confidence=low_confidence,
         per_class_minutes_sampled=dict(per_class_minutes),
         per_class_minutes_monthly=per_class_minutes_monthly,
@@ -377,7 +448,17 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Sample CI usage data via the GitHub API.")
     parser.add_argument("repo", help="owner/repo, e.g. octocat/hello-world")
     parser.add_argument("--window-days", type=int, default=30)
-    parser.add_argument("--max-runs", type=int, default=200)
+    parser.add_argument(
+        "--max-runs",
+        type=int,
+        default=None,
+        help=(
+            "Cap on the number of workflow runs sampled. Defaults to an "
+            "estimate sized to this repo's own recent activity and the "
+            "requested --window-days (see estimate_max_runs), clamped to "
+            f"[{MAX_RUNS_FLOOR}, {MAX_RUNS_CEILING}]. Pass a number to override."
+        ),
+    )
     parser.add_argument(
         "--output",
         help="Path to also write the usage profile JSON to, e.g. for the cost converter to read. Prints to stdout either way.",
