@@ -9,11 +9,15 @@ on:
 
 # A second push to the same branch makes the first run's result irrelevant —
 # but only on a branch still being worked on. On master every commit is a
-# published state that someone may later bisect to or install from, so its runs
-# are allowed to finish even when a newer one has started; otherwise a quick
-# follow-up push leaves the commit before it with no verdict at all.
+# published state someone may bisect to or install from, so each one gets its
+# own concurrency group and is never superseded.
+#
+# The group has to vary by SHA, not just cancel-in-progress: a run that is
+# still *queued* when a newer one joins the same group is replaced regardless
+# of that setting, which it only takes a slow runner queue to hit. Two master
+# commits were cancelled before a single job started that way.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.ref }}${{ github.ref == 'refs/heads/master' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
