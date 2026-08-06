@@ -1,9 +1,13 @@
 import json
+import os
 
 import pytest
 
 import build_comparison as bc
 import load_pricing_catalog as lpc
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REAL_CATALOG_PATH = os.path.join(REPO_ROOT, "skills", "ci-cost", "references", "pricing-catalog.json")
 
 
 # ---------------------------------------------------------------------------
@@ -22,25 +26,34 @@ def build_usage(per_class=None, **extra):
     return profile
 
 
-def per_minute_vendor(rates, equivalents=None, plan_tier="Team", snapshot="2026-08-03"):
+def per_minute_vendor(
+    rates, equivalents=None, plan_tier="Team", snapshot="2026-08-03",
+    base_monthly_cost=0, base_cost_note=None, notes=None,
+):
     entry = {
         "pricing_model": "per_minute_by_runner_class",
         "plan_tier": plan_tier,
         "source_url": "https://example.com/pricing",
         "snapshot_date": snapshot,
+        "base_monthly_cost": base_monthly_cost,
         "rates": rates,
     }
+    if base_cost_note is not None:
+        entry["base_cost_note"] = base_cost_note
+    if notes is not None:
+        entry["notes"] = notes
     if equivalents is not None:
         entry["runner_class_equivalents"] = equivalents
     return entry
 
 
-def credit_based_vendor(credits_per_minute, usd_per_credit, equivalents=None):
+def credit_based_vendor(credits_per_minute, usd_per_credit, equivalents=None, base_monthly_cost=0):
     entry = {
         "pricing_model": "credit_based",
         "plan_tier": "Performance",
         "source_url": "https://example.com/pricing",
         "snapshot_date": "2026-08-03",
+        "base_monthly_cost": base_monthly_cost,
         "credits_per_minute": credits_per_minute,
         "usd_per_credit": usd_per_credit,
     }
@@ -486,3 +499,232 @@ class TestMain:
         assert "ci-cost:" in err
         assert "per_class_minutes_monthly" in err
         assert "Traceback" not in err
+
+
+# ---------------------------------------------------------------------------
+# Fixed monthly fees in the comparison payload
+# ---------------------------------------------------------------------------
+
+class TestBaseMonthlyCostInComparison:
+    def test_usage_and_base_are_both_reported_alongside_the_total(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+            "depot": per_minute_vendor({"linux-x64-default": 0.004}, base_monthly_cost=20.0),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        comparison = bc.build_comparison(profile, catalog)
+        depot = find(comparison, "depot")
+
+        assert depot["usage_monthly_cost"] == pytest.approx(4.0)
+        assert depot["base_monthly_cost"] == 20.0
+        assert depot["total_monthly_cost"] == pytest.approx(24.0)
+        assert depot["has_unmodeled_fees"] is False
+
+    # The whole point of the split: the arithmetic stays auditable rather
+    # than arriving as one figure a reader has to take on trust.
+    def test_total_equals_usage_plus_base(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+            "depot": per_minute_vendor({"linux-x64-default": 0.004}, base_monthly_cost=20.0),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        for vendor in bc.build_comparison(profile, catalog)["vendors"]:
+            assert vendor["total_monthly_cost"] == pytest.approx(
+                vendor["usage_monthly_cost"] + (vendor["base_monthly_cost"] or 0)
+            )
+
+    def test_unpriceable_fee_is_flagged_and_carries_its_note(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+            "runs-on": per_minute_vendor(
+                {"linux-x64-default": 0.001},
+                base_monthly_cost=None,
+                base_cost_note="Annual license from EUR 300/yr, tiered by runner volume.",
+            ),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        runs_on = find(bc.build_comparison(profile, catalog), "runs-on")
+
+        assert runs_on["has_unmodeled_fees"] is True
+        assert runs_on["base_monthly_cost"] is None
+        assert "EUR 300" in runs_on["base_cost_note"]
+        # usage leg only — the fee is not silently treated as zero
+        assert runs_on["total_monthly_cost"] == pytest.approx(1.0)
+
+    def test_vendor_without_an_unpriceable_fee_carries_no_base_cost_note(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        assert "base_cost_note" not in find(bc.build_comparison(profile, catalog), "github-actions")
+
+    def test_current_vendor_cost_includes_its_own_fixed_fee(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}, base_monthly_cost=10.0),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        comparison = bc.build_comparison(profile, catalog)
+
+        assert comparison["current_vendor_monthly_cost"] == pytest.approx(16.0)
+
+    def test_ordering_reflects_the_fee_not_just_the_minutes(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+            "cheap-minutes-big-fee": per_minute_vendor(
+                {"linux-x64-default": 0.001}, base_monthly_cost=50.0
+            ),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        comparison = bc.build_comparison(profile, catalog)
+
+        # $6.00 flat beats $1.00 of minutes plus a $50.00 fee.
+        assert [v["vendor"] for v in comparison["vendors"]] == [
+            "github-actions", "cheap-minutes-big-fee",
+        ]
+
+    def test_ordering_note_names_both_understating_flags(self):
+        catalog = build_catalog({"github-actions": per_minute_vendor({"linux-x64-default": 0.006})})
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        note = bc.build_comparison(profile, catalog)["ordering_note"]
+
+        assert "is_like_for_like" in note
+        assert "has_unmodeled_fees" in note
+
+
+# ---------------------------------------------------------------------------
+# Catalog notes
+# ---------------------------------------------------------------------------
+
+class TestVendorNotesArePropagated:
+    # These caveats were being validated in the catalog and then dropped
+    # here, so nothing downstream could report a beta rate or a runner class
+    # matched to the nearest available size rather than an exact one.
+    def test_notes_reach_the_comparison_payload(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+            "blacksmith": per_minute_vendor(
+                {"linux-x64-default": 0.004},
+                notes={"linux-x64-default": "Windows tier is still Public Beta; rate may change."},
+            ),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        blacksmith = find(bc.build_comparison(profile, catalog), "blacksmith")
+
+        assert blacksmith["notes"]["linux-x64-default"].startswith("Windows tier")
+
+    def test_vendor_without_notes_has_no_notes_key(self):
+        catalog = build_catalog({"github-actions": per_minute_vendor({"linux-x64-default": 0.006})})
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        assert "notes" not in find(bc.build_comparison(profile, catalog), "github-actions")
+
+    def test_real_catalog_notes_survive_into_a_real_comparison(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        runs_on = find(bc.build_comparison(profile, catalog), "runs-on")
+
+        assert runs_on["notes"]
+        assert runs_on["has_unmodeled_fees"] is True
+
+
+# ---------------------------------------------------------------------------
+# Public repositories
+# ---------------------------------------------------------------------------
+
+def free_tier_vendor(rates, **kwargs):
+    entry = per_minute_vendor(rates, **kwargs)
+    entry["standard_runners_free_for_public_repos"] = True
+    return entry
+
+
+class TestPublicRepoFreeTier:
+    # The headline failure this fixes: an open-source repo being told it
+    # spends four figures a month on runners GitHub does not charge it for.
+    def test_public_repo_pays_nothing_for_standard_runners(self):
+        catalog = build_catalog({
+            "github-actions": free_tier_vendor({"linux-x64-default": 0.006}),
+        })
+        profile = build_usage(
+            per_class={"linux-x64-default": 124924.77}, repo_visibility="public"
+        )
+
+        comparison = bc.build_comparison(profile, catalog)
+
+        assert comparison["current_vendor_monthly_cost"] == 0
+        assert find(comparison, "github-actions")["line_items"][0]["free_on_public_repo"] is True
+
+    def test_private_repo_is_billed_normally(self):
+        catalog = build_catalog({
+            "github-actions": free_tier_vendor({"linux-x64-default": 0.006}),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0}, repo_visibility="private")
+
+        comparison = bc.build_comparison(profile, catalog)
+
+        assert comparison["current_vendor_monthly_cost"] == pytest.approx(6.0)
+        assert "free_on_public_repo" not in find(comparison, "github-actions")["line_items"][0]
+
+    def test_public_repo_still_pays_for_larger_runners(self):
+        catalog = build_catalog({
+            "github-actions": free_tier_vendor(
+                {"linux-x64-default": 0.006, "linux-x64-16-core": 0.032}
+            ),
+        })
+        profile = build_usage(
+            per_class={"linux-x64-default": 1000.0, "linux-x64-16-core": 500.0},
+            repo_visibility="public",
+        )
+
+        comparison = bc.build_comparison(profile, catalog)
+
+        assert comparison["current_vendor_monthly_cost"] == pytest.approx(16.0)
+
+    # A third-party runner host bills an open-source project like anyone
+    # else, so the replay targets must not inherit GitHub's free tier.
+    def test_other_vendors_are_unaffected_by_public_visibility(self):
+        catalog = build_catalog({
+            "github-actions": free_tier_vendor({"linux-x64-default": 0.006}),
+            "blacksmith": per_minute_vendor({"linux-x64-default": 0.004}),
+        })
+        profile = build_usage(per_class={"linux-x64-default": 1000.0}, repo_visibility="public")
+
+        comparison = bc.build_comparison(profile, catalog)
+
+        assert find(comparison, "blacksmith")["total_monthly_cost"] == pytest.approx(4.0)
+        assert find(comparison, "github-actions")["total_monthly_cost"] == 0
+
+    def test_visibility_is_reported_in_the_usage_block(self):
+        catalog = build_catalog({"github-actions": free_tier_vendor({"linux-x64-default": 0.006})})
+        profile = build_usage(per_class={"linux-x64-default": 1000.0}, repo_visibility="public")
+
+        assert bc.build_comparison(profile, catalog)["usage"]["repo_visibility"] == "public"
+
+    # A profile from before visibility was sampled must not silently become
+    # free; absent visibility bills like a private repo.
+    def test_missing_visibility_is_billed_as_private(self):
+        catalog = build_catalog({"github-actions": free_tier_vendor({"linux-x64-default": 0.006})})
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        assert bc.build_comparison(profile, catalog)["current_vendor_monthly_cost"] == pytest.approx(6.0)
+
+    def test_included_minutes_note_is_disclosed_not_subtracted(self):
+        catalog = build_catalog({"github-actions": per_minute_vendor({"linux-x64-default": 0.006})})
+        catalog["vendors"]["github-actions"]["included_minutes_note"] = (
+            "Team includes 3,000 minutes/month account-wide."
+        )
+        profile = build_usage(per_class={"linux-x64-default": 1000.0}, repo_visibility="private")
+
+        comparison = bc.build_comparison(profile, catalog)
+
+        assert "3,000" in find(comparison, "github-actions")["included_minutes_note"]
+        # disclosed only — the allowance is not deducted from the total
+        assert comparison["current_vendor_monthly_cost"] == pytest.approx(6.0)
