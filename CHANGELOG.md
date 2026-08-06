@@ -85,6 +85,15 @@ unversioned and updates by reinstall from `master`.
   better. Stating that matters more than usual for a tool whose whole claim is
   that it has no preferred answer.
 
+  Removed on the same day: an earlier "Why not just multiply minutes by a
+  rate?" section, which argued the case for the tool existing. Once the
+  opening stated plainly what `ci-cost` is and is not, and the companion-skill
+  section showed where it sits, that section was re-arguing a settled point —
+  its billing-tool disclaimer duplicated the opening and the non-goals, and its
+  four traps duplicated "Reading the output". The one claim with no other home,
+  that every rate is hand-verified against a live pricing page with a source
+  quote behind it, moved into "About the rates" where it belongs.
+
   Corrected on the same day: the section and the skill frontmatter initially
   said `ci-speed`. The skill is named **`ci-speedup`**, and both it and
   `ci-score` live as directories inside a single repository,
