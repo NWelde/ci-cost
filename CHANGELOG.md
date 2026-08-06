@@ -149,6 +149,23 @@ unversioned and updates by reinstall from `master`.
   `ci-score`'s own non-triggers route "CI speed, cost, or wall-clock audits"
   away and name `ci-speedup` for speed while naming nothing for cost.
 
+- **2026-08-06** — **The test workflow declares `permissions: contents: read`
+  explicitly.** It only runs tests and validates JSON, and the repository
+  default is already read-only, but inheriting that meant least privilege
+  depended on a setting that can be changed elsewhere. Stating it in the
+  workflow keeps it true regardless — which matters most for pull requests from
+  forks, the route outside vendor-rate contributions arrive by.
+
+  Not yet configurable, and needed before accepting outside contributions:
+  **run approval for external contributors.** GitHub gates this per repository
+  (Settings → Actions → General → "Approval for running fork pull request
+  workflows from contributors"), and the API rejects it outright while the
+  repository is private — `Fork PR approval is not allowed for private
+  repositories`. Once `ci-cost` is public it must be set to require approval
+  for *all* outside contributors, so a maintainer reviews a fork's diff before
+  any workflow runs on it. Public repositories default to requiring approval
+  only from first-time contributors, which is weaker than intended here.
+
 - **2026-08-06** — **CI runs on master are no longer cancelled by the next
   push.** The concurrency group used `cancel-in-progress: true` for every ref,
   which is right for a branch under active work and wrong for master: pushing a
