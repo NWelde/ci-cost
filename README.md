@@ -68,52 +68,76 @@ no substitute is the cross-vendor replay and the guardrails above.
 
 ## Example: `facebook/react`
 
-A real audit, run 2026-08-05 against pricing catalog **v0.2.0**.
+A real audit, run 2026-08-06 against pricing catalog **v0.2.0**.
 
-The sample covered **~6.5 days of runner history** — precisely `sampled_days:
-6.43`, drawn from **1,000 workflow runs and 22,824 jobs**, all of it default
-Linux x64 (`linux-x64-default`). That is **26,782.5 measured minutes** over the
-sampled window, which extrapolates to **124,924.77 minutes per month**.
+A 2-day window was requested; the sample reached back **1.33 days**, drawn from
+**200 workflow runs and 4,216 jobs**, all of it default Linux x64
+(`linux-x64-default`). That is **4,793.5 measured minutes**, extrapolating to
+**108,448.58 minutes per month**.
 
-Priced on GitHub Actions' catalogued Team rate, that usage models to
-**$749.55/month**. The same minutes replayed through the rest of the catalog:
+**react's actual GitHub Actions spend: $0.00/month.** It is a public
+repository, and GitHub does not charge for standard hosted runners on public
+repos — `ci-cost` detects this and prices it accordingly. The comparison below
+is therefore not a savings analysis: every alternative would cost *more* than
+what react pays today. That is the honest result, and the tool reports it
+rather than inventing a migration case.
+
+The same measured minutes replayed through the rest of the catalog:
 
 | Vendor | Modeled monthly cost | Pricing-model basis | Plan tier assumed | Catalog snapshot |
 |---|---:|---|---|---|
-| runs-on ⚠ | $124.92 | self-hosted compute estimate | Commercial Starter (annual license; AWS compute at spot rates) | 2026-08-04 |
-| ubicloud | $199.88 | per-minute by runner class | Premium Runners (pay-as-you-go) | 2026-08-04 |
-| blacksmith | $499.70 | per-minute by runner class | Pay-as-you-go | 2026-08-04 |
-| starsling | $499.70 | per-minute by runner class | Usage-based (pay-as-you-go) | 2026-08-03 |
-| warpbuild | $499.70 | per-minute by runner class | Cloud Runners (pay-as-you-go) | 2026-08-04 |
-| depot | $519.70 | per-minute by runner class | Developer ($20/mo base + overage) | 2026-08-04 |
-| **GitHub Actions** *(current)* | **$749.55** | per-minute by runner class | Team (pay-as-you-go) | 2026-08-02 |
-| gitlab-ci | $1,249.25 | per-minute by runner class | SaaS hosted runners + compute-minutes add-on | 2026-08-03 |
+| **GitHub Actions** *(current)* | **$0.00** | per-minute by runner class | Team (pay-as-you-go) | 2026-08-02 |
+| runs-on ⚠ | $108.45 | self-hosted compute estimate | Commercial Starter (annual license; AWS compute at spot rates) | 2026-08-04 |
+| ubicloud | $173.52 | per-minute by runner class | Premium Runners (pay-as-you-go) | 2026-08-04 |
+| blacksmith | $433.79 | per-minute by runner class | Pay-as-you-go | 2026-08-04 |
+| starsling | $433.79 | per-minute by runner class | Usage-based (pay-as-you-go) | 2026-08-03 |
+| warpbuild | $433.79 | per-minute by runner class | Cloud Runners (pay-as-you-go) | 2026-08-04 |
+| depot | $453.79 | per-minute by runner class | Developer ($20/mo base + overage) | 2026-08-04 |
+| gitlab-ci | $1,084.49 | per-minute by runner class | SaaS hosted runners + compute-minutes add-on | 2026-08-03 |
 
-Every vendor came back `is_like_for_like: true` here — react's sampled CI is
-100% default Linux x64, a class the whole catalog prices — so no vendor is
-excluded from the comparison for lack of coverage.
+Every vendor came back `is_like_for_like: true` — react's sampled CI is 100%
+default Linux x64, a class the whole catalog prices — so nothing is excluded
+for lack of coverage. On a repo that also built macOS or Windows, several of
+these rows would drop out of the ranking entirely.
 
-⚠ `runs-on` carries `has_unmodeled_fees: true`: the $124.92 is its AWS compute
-leg only, and RunsOn separately charges a tiered annual license fee in euros
-that no single dollar figure states honestly. Its row is a floor, not a total,
-and it is not the answer to "what's cheapest". `depot`'s $519.70 is $499.70 of
-minutes plus its $20.00/mo plan base. See
-[Reading the output](#reading-the-output).
+Four things worth reading off this table, because they are exactly what a
+by-hand calculation gets wrong:
 
-Two things a real audit prints, and you should carry into any example:
+**⚠ `runs-on`'s $108.45 is not a total.** It carries
+`has_unmodeled_fees: true`: the figure is its AWS compute leg only, priced at
+spot, and RunsOn separately charges a tiered annual license fee denominated in
+euros that no single dollar figure states honestly. It is also a
+`self_hosted_compute_estimate` — that is your own AWS bill for infrastructure
+you operate, not a hosted price like the rows beneath it. It sorts cheapest
+and is not the answer to "what's cheapest".
 
-`facebook/react` is a **public repository**, and GitHub does not charge for
-standard hosted runners on public repos. `ci-cost` detects this — the audit
-reports react's own GitHub Actions spend as **$0.00/month**, and the $749.55
-above is what that same usage *would* cost at the catalogued paid rate, which
-is what makes the cross-vendor column meaningful. The replay targets are not
-zeroed: a third-party runner host bills an open-source project like anyone
-else, so those figures stand as written. (Larger, sized runners are billed on
-public repos too; react's sampled usage is all standard Linux x64.)
+**`depot`'s $453.79 is $433.79 of minutes plus a $20.00/mo plan base.** The
+per-minute rate alone would have put it level with blacksmith, starsling and
+warpbuild at $433.79.
 
-Second, GitHub bills default non-sized Linux x64 at either $0.002/min or
+**`ubicloud` at $173.52 is genuinely that cheap, and the catalog is
+conservative about it.** Its rate works out to $0.0008/vCPU/min, flat across
+every tier from 2 to 30 vCPU — 2.5× under the $0.0020 that blacksmith, depot,
+starsling and warpbuild have all converged on. The entry also uses ubicloud's
+current Premium rate rather than the cheaper Standard tier it deprecated in
+June 2026, so the number errs high. Worth knowing: ubicloud is Linux-only, and
+it has already raised this price once.
+
+**The counterfactual matters more than the ranking here.** Had react been a
+private repo, the same usage would model to $650.69/month on GitHub Actions —
+which is what makes the third-party columns worth reading at all.
+
+Finally, GitHub bills default non-sized Linux x64 at either $0.002/min or
 $0.006/min depending on account type. The job data does not say which applies,
-and the catalog assumes the higher rate, so treat that row as an upper bound.
+and the catalog assumes the higher rate, so the counterfactual above is an
+upper bound.
+
+> **Note the sampling caveat.** The audit asked for 2 days and got 1.33,
+> because the auto-sized run cap (200) was reached first — the profile records
+> `window_possibly_truncated: true` and the report is required to say so. A
+> monthly figure extrapolated from 1.33 days of a bursty repo is a rough
+> projection, not a measurement. This is the weakest link in the pipeline, and
+> the reason [importing billed minutes](#roadmap) is on the roadmap.
 
 ---
 
