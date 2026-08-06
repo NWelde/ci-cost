@@ -1,5 +1,5 @@
 {
-  "catalog_version": "0.1.0",
+  "catalog_version": "0.2.0",
   "disclaimer": "Rates are a snapshot, not live. Verify against each vendor's current pricing page before acting on these numbers.",
   "vendors": {
     "github-actions": {
@@ -7,6 +7,10 @@
       "plan_tier": "Team (pay-as-you-go, non-negotiated)",
       "source_url": "https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions",
       "snapshot_date": "2026-08-02",
+      "base_monthly_cost": 0,
+      "base_cost_note": "GitHub Actions itself has no fixed platform fee; usage is billed per minute. The Team plan's own per-seat charge is not included here \u2014 per-seat pricing is out of ci-cost's scope, since it depends on team size rather than measured usage.",
+      "standard_runners_free_for_public_repos": true,
+      "included_minutes_note": "Paid GitHub plans include a monthly allowance of Actions minutes (for example 3,000/month on Team) before per-minute billing starts. The allowance belongs to the account, not to one repository, and is shared across every repository under it \u2014 so ci-cost does not subtract it from a single repo's cost. If this repository is the only one running Actions on the account, the allowance comes off the total below; if it shares the account with others, only part of it does. Check your account's billing page for what is actually left.",
       "rates": {
         "linux-x64-default": 0.006,
         "linux-arm64": 0.005,
@@ -23,6 +27,8 @@
       "plan_tier": "GitLab.com SaaS hosted runners, compute-minutes add-on (pay-as-you-go, non-negotiated)",
       "source_url": "https://docs.gitlab.com/ci/pipelines/compute_minutes/",
       "snapshot_date": "2026-08-03",
+      "base_monthly_cost": 0,
+      "base_cost_note": "The compute-minutes add-on is billed purely by usage, with no fixed fee of its own. GitLab's per-seat subscription tiers are not included here \u2014 per-seat pricing is out of ci-cost's scope.",
       "rates": {
         "linux-x64-default": 0.01,
         "linux-arm64": 0.01,
@@ -46,6 +52,7 @@
       "plan_tier": "Usage-based (pay-as-you-go, non-negotiated)",
       "source_url": "https://starsling.dev/",
       "snapshot_date": "2026-08-03",
+      "base_monthly_cost": 0,
       "rates": {
         "linux-x64-default": 0.004,
         "linux-x64-4-core": 0.008,
@@ -72,6 +79,7 @@
       "plan_tier": "Cloud Runners (pay-as-you-go, non-negotiated)",
       "source_url": "https://www.warpbuild.com/pricing",
       "snapshot_date": "2026-08-04",
+      "base_monthly_cost": 0,
       "rates": {
         "linux-x64-default": 0.004,
         "linux-x64-4-core": 0.008,
@@ -117,6 +125,7 @@
       "plan_tier": "Premium Runners (pay-as-you-go, non-negotiated; Standard tier deprecated June 2026 and closed to new customers)",
       "source_url": "https://www.ubicloud.com/docs/about/pricing#github-actions",
       "snapshot_date": "2026-08-04",
+      "base_monthly_cost": 0,
       "rates": {
         "linux-x64-default": 0.0016,
         "linux-x64-4-core": 0.0032,
@@ -154,6 +163,8 @@
       "plan_tier": "Developer ($20/mo base, pay-as-you-go overage, non-negotiated)",
       "source_url": "https://depot.dev/pricing",
       "snapshot_date": "2026-08-04",
+      "base_monthly_cost": 20.0,
+      "base_cost_note": "Depot's Developer plan carries a flat $20/month base charge, with per-minute compute billed as overage on top of it.",
       "rates": {
         "linux-x64-default": 0.004,
         "linux-x64-4-core": 0.008,
@@ -187,6 +198,7 @@
       "plan_tier": "Pay-as-you-go (non-negotiated)",
       "source_url": "https://www.blacksmith.sh/pricing",
       "snapshot_date": "2026-08-04",
+      "base_monthly_cost": 0,
       "rates": {
         "linux-x64-default": 0.004,
         "linux-x64-4-core": 0.008,
@@ -220,8 +232,8 @@
       },
       "notes": {
         "linux-x64-4-core": "Sized Ubuntu x64 rates confirmed 2026-08-04 by manually stepping through the pricing page's vCPU slider (2/4/8/16/32) and reading off each displayed rate; all scale linearly at $0.002/vCPU/min, consistent with the 2 vCPU entry rate. The Firecrawl scrape alone could not capture these since the page renders only one tier at a time behind client-side state.",
-        "windows-x64-4-core": "Sized Windows x64 rates confirmed the same way (manual slider walkthrough, 2026-08-04); all scale linearly at $0.004/vCPU/min, consistent with the 2 vCPU entry rate. Windows tier is still Public Beta per Blacksmith's own docs — rate may change on GA.",
-        "windows-x64": "Blacksmith's own docs (docs.blacksmith.sh/blacksmith-runners/overview) label this tier 'Windows Server 2025 (Public Beta)' — the rate may change on GA.",
+        "windows-x64-4-core": "Sized Windows x64 rates confirmed the same way (manual slider walkthrough, 2026-08-04); all scale linearly at $0.004/vCPU/min, consistent with the 2 vCPU entry rate. Windows tier is still Public Beta per Blacksmith's own docs \u2014 rate may change on GA.",
+        "windows-x64": "Blacksmith's own docs (docs.blacksmith.sh/blacksmith-runners/overview) label this tier 'Windows Server 2025 (Public Beta)' \u2014 the rate may change on GA.",
         "macos": "Blacksmith has no macOS tier smaller than 6 vCPU/24 GB; GitHub's default macos-latest runner is smaller (3-core/14GB), so this is the closest available tier, not a size-for-size match.",
         "macos-12-core": "Confirmed 2026-08-04 via manual slider walkthrough: 12 vCPU tier is $0.16/min, linearly consistent with the 6 vCPU rate at $0.0133/vCPU/min."
       }
@@ -231,6 +243,8 @@
       "plan_tier": "Commercial Starter (annual license, cheapest tier; AWS compute billed by AWS at spot rates)",
       "source_url": "https://runs-on.com/pricing/",
       "snapshot_date": "2026-08-04",
+      "base_monthly_cost": null,
+      "base_cost_note": "RunsOn charges a flat annual license fee, from EUR 300/yr and tiered by monthly runner volume, on top of the AWS compute rates priced here. It is not modeled: the amount depends on a volume tier, and it is denominated in euros, so no single dollar figure states it honestly.",
       "rates": {
         "linux-x64-default": 0.001,
         "linux-x64-4-core": 0.0017,
