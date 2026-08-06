@@ -1319,3 +1319,57 @@ class TestVisibilityInTheUsageProfile:
 
     def test_private_visibility_is_recorded(self, monkeypatch):
         assert self._sample(monkeypatch, "private").repo_visibility == "private"
+
+
+# ---------------------------------------------------------------------------
+# owner/repo argument parsing
+# ---------------------------------------------------------------------------
+
+class TestSplitOwnerAndRepo:
+    def test_splits_a_well_formed_argument(self):
+        assert pgd.split_owner_and_repo("facebook/react") == ("facebook", "react")
+
+    def test_allows_dots_and_dashes(self):
+        assert pgd.split_owner_and_repo("my-org/my.repo") == ("my-org", "my.repo")
+
+    # The bare ValueError from str.split reached the user as a traceback, on
+    # the very first argument they type.
+    @pytest.mark.parametrize(
+        "bad", ["octocat", "", "   ", "/react", "facebook/", "facebook/react/extra", "/"]
+    )
+    def test_malformed_arguments_raise_a_reportable_error(self, bad):
+        with pytest.raises(pgd.InvalidRepoArgumentError):
+            pgd.split_owner_and_repo(bad)
+
+    def test_error_message_shows_the_expected_form_and_the_bad_value(self):
+        with pytest.raises(pgd.InvalidRepoArgumentError) as excinfo:
+            pgd.split_owner_and_repo("octocat")
+        message = str(excinfo.value)
+        assert "owner/repo" in message
+        assert "octocat" in message
+
+    def test_main_exits_cleanly_rather_than_raising(self, capsys, monkeypatch):
+        monkeypatch.setenv("GITHUB_TOKEN", "fake-token-for-tests")
+        with pytest.raises(SystemExit) as excinfo:
+            pgd.main(["octocat"])
+        assert excinfo.value.code == 1
+        err = capsys.readouterr().err
+        assert err.startswith("ci-cost:")
+        assert "Traceback" not in err
+
+
+# ---------------------------------------------------------------------------
+# Where the runner-label alias file lives
+# ---------------------------------------------------------------------------
+
+class TestRunnerLabelAliasPath:
+    # It is deliberately cwd-relative (it describes the audited repo, not the
+    # skill) but must not drop a bare `references/` directory into the top of
+    # someone's project, where it looks like something they own.
+    def test_default_path_is_a_dot_directory_beside_the_audited_repo(self):
+        assert pgd.DEFAULT_RUNNER_LABEL_ALIASES_PATH == ".ci-cost/runner-label-aliases.json"
+
+    def test_default_path_is_relative_not_inside_the_installed_skill(self):
+        import os
+        assert not os.path.isabs(pgd.DEFAULT_RUNNER_LABEL_ALIASES_PATH)
+        assert "skills" not in pgd.DEFAULT_RUNNER_LABEL_ALIASES_PATH
