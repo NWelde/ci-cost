@@ -95,6 +95,7 @@ def build_vendor_record(result, current_vendor_result, current_vendor, vendor_en
         "base_monthly_cost": result.base_monthly_cost,
         "total_monthly_cost": result.total_monthly_cost,
         "has_unmodeled_fees": result.has_unmodeled_fees,
+        "has_uncertain_rates": lpc.vendor_has_uncertain_rates(vendor_entry or {}),
         "is_like_for_like": result.is_like_for_like,
         "line_items": result.line_items,
         "excluded_line_items": excluded,
@@ -109,6 +110,12 @@ def build_vendor_record(result, current_vendor_result, current_vendor, vendor_en
     # report it.
     if vendor_entry and vendor_entry.get("notes"):
         record["notes"] = vendor_entry["notes"]
+    # Carried from the vendor draft: the specific claims whoever authored this
+    # entry was not confident about. A vendor can be understated as well as
+    # overstated by one — an uncertain `null` equivalent excludes minutes the
+    # vendor may in fact be able to run.
+    if vendor_entry and lpc.vendor_needs_verification(vendor_entry):
+        record["needs_verification"] = lpc.vendor_needs_verification(vendor_entry)
     # An account-level minute allowance can't be attributed to one repo (see
     # the catalog note), so it is disclosed rather than subtracted.
     if vendor_entry and vendor_entry.get("included_minutes_note"):

@@ -49,6 +49,12 @@ two ways this happens, and both must be read before calling anything cheapest:
   are an AWS pass-through with no markup, which makes it the cheapest row in
   most tables, while a separate tiered annual license fee in euros sits outside
   the figure entirely.
+- **`has_uncertain_rates: true`** — whoever authored this vendor's catalog
+  entry was not confident about one of its claims, and said so. The specific
+  claims are in `needs_verification`, each with a `runner_class` (or `null` for
+  a vendor-wide concern) and a stated `issue`. This flag cuts both ways: a beta
+  rate may rise, and an uncertain `null` equivalent may be *excluding* minutes
+  the vendor can actually run, understating its coverage rather than its price.
 
 A vendor carrying either flag can still be reported — it may well be the right
 answer — but only with the gap stated in the same breath, never as a bare
@@ -177,6 +183,8 @@ path relative to cwd points into their project, not into the skill.
    | `vendors[].base_monthly_cost` | fixed monthly fee; `0` = verified none, **`null` = one exists and can't be priced** |
    | `vendors[].base_cost_note` | what that unpriceable fee is — present only when `base_monthly_cost` is `null` |
    | `vendors[].has_unmodeled_fees` | **true = the total is a floor, not a figure** |
+   | `vendors[].has_uncertain_rates` | **true = a claim in this entry is flagged unverified** |
+   | `vendors[].needs_verification` | those claims: `runner_class` (or `null`) plus `issue` |
    | `vendors[].notes` | per-runner-class caveats from the catalog (beta tiers, nearest-size matches) |
    | `vendors[].included_minutes_note` | a plan allowance that exists but was **not** subtracted |
    | `usage.repo_visibility` | `"public"` or `"private"` |
@@ -242,6 +250,24 @@ path relative to cwd points into their project, not into the skill.
    move, a class matched to the nearest available size); they are the caveats
    behind the number.
 
+   Vendors with `has_uncertain_rates: true` stay in the table and keep their
+   figures — the uncertainty is about a claim, not the arithmetic.
+
+   **Report only the issues that bear on this repo.** The flag is vendor-wide,
+   but each `needs_verification` item names a `runner_class`. An issue about a
+   class absent from `usage.per_class_minutes_monthly` did not affect any
+   number in this report, and repeating it is the same noise as telling a
+   Linux-only repo that a vendor lacks macOS runners. Surface an item when its
+   `runner_class` appears in the measured usage, or is `null` (a vendor-wide
+   concern). Otherwise leave it out — it is in the JSON if anyone asks.
+
+   When an item does apply, put it next to the figure it affects, in the
+   reader's words. Where the uncertain claim is a `null` equivalent, say so
+   explicitly: the vendor may be able to run more than its
+   `excluded_line_items` suggest, so its total may *understate* it. That is the
+   opposite direction from every other caveat in this report, and a reader will
+   assume the usual one unless told.
+
    Vendors with `has_unmodeled_fees: true` stay in the table — their usage leg
    is real — but every mention of their total must carry the fee. Quote
    `base_cost_note` and call the total a floor. Such a vendor is never the
@@ -300,6 +326,12 @@ The scannable rule list; each is detailed in the phase named in parentheses.
 - **Subtract an included-minutes allowance.** `included_minutes_note` is
   disclosed, never netted out: the allowance is account-wide and this audit
   sees one repo (phase 3).
+- **Quote a figure affected by an unverified claim without saying so.** When a
+  `needs_verification` item names a runner class this repo actually uses, its
+  issue goes next to the number, not in a footnote — and if that claim is a
+  `null` equivalent, say the vendor's coverage may be wider than its exclusions
+  suggest. Equally: **do not recite issues about classes this repo never
+  runs** (phase 4).
 - **Call a vendor cheapest without checking both `is_like_for_like` and
   `has_unmodeled_fees`** — or mix such a total into the ranked table, or
   compare it head-to-head with a complete one ("The one invariant that

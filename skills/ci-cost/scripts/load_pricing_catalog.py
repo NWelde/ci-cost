@@ -18,7 +18,10 @@ import math
 #         "standard_runners_free_for_public_repos": true,  # optional
 #         "included_minutes_note": "...",           # optional
 #         "runner_class_equivalents": {...},        # optional, see below
-#         "notes": {"<runner_class>": "...", ...}   # optional
+#         "notes": {"<runner_class>": "...", ...},  # optional
+#         "needs_verification": [                   # optional, see below
+#           {"runner_class": "macos" | null, "issue": "..."}
+#         ]
 #       }
 #     }
 #   }
@@ -187,6 +190,7 @@ def validate_vendor_entry(vendor_name, vendor, path):
         )
 
     validate_base_monthly_cost(vendor_name, vendor, path)
+    validate_needs_verification(vendor_name, vendor, path)
 
     if "standard_runners_free_for_public_repos" in vendor and not isinstance(
         vendor["standard_runners_free_for_public_repos"], bool
@@ -247,6 +251,59 @@ def vendor_base_monthly_cost(vendor_entry):
 
 def vendor_has_unmodeled_fees(vendor_entry):
     return vendor_entry["base_monthly_cost"] is None
+
+
+# "needs_verification" survives from the vendor draft that produced the entry.
+# The add-vendor pipeline records per-class confidence and forces every
+# medium/low claim to be named here with a stated issue; until this field
+# existed the whole thing was discarded at merge time, so the catalog could
+# not distinguish a rate read off a published table from one inferred by
+# symmetry. An empty or absent list is not a claim that everything was
+# verified — it means nothing was flagged, which for entries authored before
+# this field simply means nobody recorded it either way.
+def vendor_needs_verification(vendor_entry):
+    return vendor_entry.get("needs_verification") or []
+
+
+def vendor_has_uncertain_rates(vendor_entry):
+    return bool(vendor_needs_verification(vendor_entry))
+
+
+def validate_needs_verification(vendor_name, vendor, path):
+    items = vendor.get("needs_verification")
+    if items is None:
+        return
+    if not isinstance(items, list):
+        raise PricingCatalogError(
+            f"Vendor {vendor_name!r} in {path}: 'needs_verification' must be a JSON array, "
+            f"got {type(items).__name__}."
+        )
+    for item in items:
+        if not isinstance(item, dict):
+            raise PricingCatalogError(
+                f"Vendor {vendor_name!r} in {path}: every 'needs_verification' item must be a "
+                f"JSON object with 'runner_class' and 'issue', got {type(item).__name__}."
+            )
+        for field in ("runner_class", "issue"):
+            if field not in item:
+                raise PricingCatalogError(
+                    f"Vendor {vendor_name!r} in {path}: a 'needs_verification' item is missing {field!r}."
+                )
+        if not isinstance(item["issue"], str) or not item["issue"].strip():
+            raise PricingCatalogError(
+                f"Vendor {vendor_name!r} in {path}: 'needs_verification' issue must be a non-empty "
+                f"string, got {item['issue']!r}."
+            )
+        runner_class = item["runner_class"]
+        # null is how a concern about the vendor as a whole is recorded,
+        # rather than one about a single runner class.
+        if runner_class is None:
+            continue
+        if not isinstance(runner_class, str) or not runner_class.strip():
+            raise PricingCatalogError(
+                f"Vendor {vendor_name!r} in {path}: 'needs_verification' runner_class must be a "
+                f"non-empty string or null, got {runner_class!r}."
+            )
 
 
 def validate_rate_table(vendor_name, rate_table, rate_field, path):

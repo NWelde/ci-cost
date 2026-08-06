@@ -237,3 +237,49 @@ class TestMain:
             ovp.main([str(draft_path), "--catalog", str(catalog_path), "--dry-run"])
 
         assert excinfo.value.code == 1
+
+
+# ---------------------------------------------------------------------------
+# Uncertainty survives the merge into the catalog
+# ---------------------------------------------------------------------------
+
+class TestNeedsVerificationSurvivesMerge:
+    # This is the bug the field exists to fix: the validator enforced that
+    # every medium/low-confidence claim was named, and then the merge threw
+    # the whole list away, so no audit could ever see it.
+    def test_needs_verification_is_carried_into_the_catalog_entry(self):
+        draft = build_draft()
+        draft["needs_verification"] = [
+            {"runner_class": "macos", "issue": "Beta tier; rate may change on GA."}
+        ]
+
+        merged = ovp.merge_draft_into_catalog(build_catalog(), draft)
+
+        entry = merged["vendors"][draft["vendor"]]
+        assert entry["needs_verification"] == draft["needs_verification"]
+
+    def test_an_empty_list_adds_no_field(self):
+        draft = build_draft()
+        draft["needs_verification"] = []
+
+        merged = ovp.merge_draft_into_catalog(build_catalog(), draft)
+
+        assert "needs_verification" not in merged["vendors"][draft["vendor"]]
+
+    def test_the_merged_entry_still_passes_real_catalog_validation(self):
+        draft = build_draft()
+        draft["needs_verification"] = [
+            {"runner_class": None, "issue": "Vendor-wide concern."}
+        ]
+
+        merged = ovp.merge_draft_into_catalog(build_catalog(), draft)
+
+        lpc.validate_pricing_catalog(merged, "merged.json")
+
+    def test_merging_does_not_mutate_the_draft_entry(self):
+        draft = build_draft()
+        draft["needs_verification"] = [{"runner_class": "macos", "issue": "Beta."}]
+
+        ovp.merge_draft_into_catalog(build_catalog(), draft)
+
+        assert "needs_verification" not in draft["proposed_entry"]

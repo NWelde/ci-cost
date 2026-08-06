@@ -11,6 +11,49 @@ unversioned and updates by reinstall from `master`.
 
 ## [Unreleased]
 
+### Added
+
+- **2026-08-06** — **A vendor's unverified claims now reach the audit.** The
+  `add-vendor` pipeline has always collected per-runner-class confidence, and
+  `validate_vendor_draft.py` enforces that every `medium`/`low` claim is named
+  in `needs_verification` with a stated issue — and then
+  `merge_draft_into_catalog` wrote only `proposed_entry`, discarding the lot.
+  The catalog could not distinguish a rate read off a published table from one
+  inferred by symmetry, and an audit had no machine-readable way to gate on it.
+
+  `needs_verification` is now an optional field on a catalog entry, carried
+  through the merge, and `build_comparison.py` emits `has_uncertain_rates`
+  beside `is_like_for_like` and `has_unmodeled_fees` — a third way a total can
+  be less trustworthy than it looks.
+
+  **Stated issues, not confidence grades.** The field is a list of
+  `{runner_class, issue}` rather than a `high`/`medium`/`low` score, because
+  the 8 already-merged vendors lost their original confidence data at merge
+  time and assigning them a grade now would be exactly the guess this project
+  forbids. Nine items were backfilled across gitlab-ci, ubicloud, depot and
+  blacksmith by *transcribing* uncertainty those entries' own `notes` already
+  stated in prose — beta tiers whose rate may move on GA, ubicloud's arm64
+  default inferred by symmetry, blacksmith's macOS tier matched to the nearest
+  available size rather than an exact one. No new judgement about any rate was
+  made.
+
+  The backfill surfaced something worth naming: **three of Depot's flags are
+  uncertain *exclusions*.** Its `linux-arm64`, `windows-x64` and `macos` are
+  mapped `null` — removed from its total and from `is_like_for_like` — while
+  the vendor's own page lists macOS M2 Runners as a plan feature and shows a
+  Windows Runners row with no unavailable marker. If those are in fact offered,
+  the catalog is *understating Depot's coverage*, which is the opposite
+  direction from every other caveat here. SKILL.md now requires that direction
+  to be stated explicitly, because a reader will otherwise assume the error
+  runs the usual way.
+
+  SKILL.md also requires an issue to be surfaced **only when its runner class
+  appears in the measured usage** (or is `null`). The flag is vendor-wide, but
+  reciting a macOS caveat to a Linux-only repo is the same noise the skill
+  already avoids elsewhere — on `facebook/react`, four vendors carry the flag
+  and not one of the flagged classes is one react runs. Catalog bumped to
+  **v0.3.0**.
+
 ### Fixed
 
 - **2026-08-06** — **Four first-run defects, cleared for public release.**

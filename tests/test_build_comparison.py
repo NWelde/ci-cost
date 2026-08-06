@@ -783,3 +783,83 @@ class TestNoMeasuredUsage:
 
         assert comparison["usage"]["no_measured_usage"] is True
         assert find(comparison, "depot")["total_monthly_cost"] == pytest.approx(20.0)
+
+
+# ---------------------------------------------------------------------------
+# Uncertain rates
+# ---------------------------------------------------------------------------
+
+def uncertain_vendor(rates, items, **kwargs):
+    entry = per_minute_vendor(rates, **kwargs)
+    entry["needs_verification"] = items
+    return entry
+
+
+class TestUncertainRates:
+    def test_flagged_vendor_is_marked_and_carries_its_issues(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+            "blacksmith": uncertain_vendor(
+                {"linux-x64-default": 0.004},
+                [{"runner_class": "windows-x64", "issue": "Public Beta; rate may change on GA."}],
+            ),
+        })
+        record = find(bc.build_comparison(build_usage(per_class={"linux-x64-default": 1000.0}), catalog), "blacksmith")
+
+        assert record["has_uncertain_rates"] is True
+        assert record["needs_verification"][0]["runner_class"] == "windows-x64"
+        assert "Beta" in record["needs_verification"][0]["issue"]
+
+    def test_unflagged_vendor_is_not_marked_and_carries_no_issues(self):
+        catalog = build_catalog({"github-actions": per_minute_vendor({"linux-x64-default": 0.006})})
+        record = find(bc.build_comparison(build_usage(per_class={"linux-x64-default": 1000.0}), catalog), "github-actions")
+
+        assert record["has_uncertain_rates"] is False
+        assert "needs_verification" not in record
+
+    # Uncertainty is about a claim, not the arithmetic — the figures stand.
+    def test_the_total_is_unaffected(self):
+        rates = {"linux-x64-default": 0.004}
+        items = [{"runner_class": "linux-x64-default", "issue": "Beta."}]
+        profile = build_usage(per_class={"linux-x64-default": 1000.0})
+
+        certain = build_catalog({"github-actions": per_minute_vendor(rates)})
+        flagged = build_catalog({"github-actions": uncertain_vendor(rates, items)})
+
+        assert (find(bc.build_comparison(profile, certain), "github-actions")["total_monthly_cost"]
+                == find(bc.build_comparison(profile, flagged), "github-actions")["total_monthly_cost"])
+
+    def test_a_vendor_wide_concern_uses_a_null_runner_class(self):
+        catalog = build_catalog({
+            "github-actions": uncertain_vendor(
+                {"linux-x64-default": 0.006},
+                [{"runner_class": None, "issue": "Whole pricing page was read from cache."}],
+            ),
+        })
+        record = find(bc.build_comparison(build_usage(per_class={"linux-x64-default": 1000.0}), catalog), "github-actions")
+
+        assert record["has_uncertain_rates"] is True
+        assert record["needs_verification"][0]["runner_class"] is None
+
+    def test_the_flag_is_independent_of_the_other_two(self):
+        catalog = build_catalog({
+            "github-actions": per_minute_vendor({"linux-x64-default": 0.006}),
+            "acme": uncertain_vendor(
+                {"linux-x64-default": 0.004},
+                [{"runner_class": "linux-x64-default", "issue": "Beta."}],
+            ),
+        })
+        record = find(bc.build_comparison(build_usage(per_class={"linux-x64-default": 1000.0}), catalog), "acme")
+
+        assert record["has_uncertain_rates"] is True
+        assert record["is_like_for_like"] is True
+        assert record["has_unmodeled_fees"] is False
+
+    def test_real_catalog_flags_depot_in_a_real_comparison(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        record = find(bc.build_comparison(build_usage(per_class={"linux-x64-default": 1000.0}), catalog), "depot")
+
+        assert record["has_uncertain_rates"] is True
+        assert {i["runner_class"] for i in record["needs_verification"]} == {
+            "linux-arm64", "windows-x64", "macos",
+        }

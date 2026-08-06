@@ -535,7 +535,7 @@ class TestMain:
 
         content = output_path.read_text()
         assert "Vendor: github-actions" in content
-        assert "Pricing catalog version: 0.2.0, snapshot: 2026-08-02" in content
+        assert "Pricing catalog version: 0.3.0, snapshot: 2026-08-02" in content
         # 1000*0.006 + 200*0.005 + 150*0.010 + 50*0.010 + 30*0.062 = 6 + 1 + 1.5 + 0.5 + 1.86 = 10.86
         assert "**Total estimated monthly cost: $10.86**" in content
         assert ccvc.ASSUMED_LINUX_X64_DEFAULT_RATE_NOTE in content
