@@ -1,13 +1,12 @@
 # ci-cost
 
-**What did your recent CI workflows cost on GitHub runners — and what would
-the exact same workflows have cost somewhere else?**
+**Third-party CI runners advertise big savings. What is the switch actually
+worth for *your* workload?**
 
-`ci-cost` answers both halves of that question from measured data. It samples
-your repository's real GitHub Actions run history through the GitHub API,
-totals the actual runner minutes by runner class, prices those minutes against
-a versioned rate catalog, and then replays the identical usage through every
-other vendor's pricing mechanics.
+`ci-cost` measures your repository's real GitHub Actions usage, then replays
+those exact minutes through every other vendor's pricing mechanics — including
+the fixed fees the pricing pages bury, and the vendors that cannot run your
+jobs at all.
 
 Nothing is estimated from guesswork, no numbers are invented by a language
 model, and nothing leaves your machine except the GitHub API calls for the repo
@@ -22,6 +21,7 @@ you are auditing.
 
 ## Contents
 
+- [Why not just multiply minutes by a rate?](#why-not-just-multiply-minutes-by-a-rate)
 - [Example: `facebook/react`](#example-facebookreact)
 - [Install](#install)
 - [Usage](#usage)
@@ -35,6 +35,34 @@ you are auditing.
 - [Contributing a vendor rate](#contributing-a-vendor-rate)
 - [Development](#development)
 - [License](#license)
+
+---
+
+## Why not just multiply minutes by a rate?
+
+Because that is where the answer goes wrong, quietly and in the expensive
+direction. The arithmetic is trivial; being *right* is not. A careful person
+doing this in a spreadsheet has four ways to end up confidently wrong:
+
+| The trap | What `ci-cost` does |
+|---|---|
+| A vendor's headline per-minute rate omits a **fixed monthly fee** — RunsOn charges a tiered annual license in euros; Depot's plan has a $20/mo base | Fees are part of the total (`base_monthly_cost`), and a fee that can't be stated as one number flags the vendor `has_unmodeled_fees` so it can't be presented as cheapest |
+| A vendor **can't run part of your workload** — a Linux-only host priced against an iOS repo drops every macOS minute, so it looks cheapest while being unable to build the app | `is_like_for_like: false` pulls it out of the ranking entirely, and reports what those minutes cost you today |
+| **Public repositories are free** on GitHub's standard runners, so a "saving" can be negative | Repo visibility is detected and priced accordingly |
+| A **plan allowance** looks like a discount, but it belongs to the whole account | Disclosed, never silently subtracted from one repo |
+
+The other half of the work is the rate catalog itself: eight vendors,
+hand-verified against their live pricing pages, with each runner class mapped
+to the vendor's own equivalent and a source quote behind every number. Some of
+those rates only appear behind a vCPU slider or a client-side tab — they were
+read off by hand. That is the part you would otherwise spend an afternoon on,
+and again whenever a vendor changes pricing.
+
+**What this deliberately is not:** a billing dashboard. GitHub's own billing
+page and usage export already tell you exactly what you were charged, and for
+that question they are the source of truth — `ci-cost` samples run history and
+extrapolates, which is an estimate of a number you can look up. The part with
+no substitute is the cross-vendor replay and the guardrails above.
 
 ---
 
@@ -109,8 +137,10 @@ directly:
 /ci-cost
 ```
 
-It will ask which repository to audit, how many days of history to sample, and
-how many runs to cap the sample at — then run the pipeline and write the report.
+It will ask which repository to audit and how many days of history to sample,
+size the run cap to the repo's own activity, then run the pipeline and write
+the report — telling you what cap it used and whether the sample actually
+reached back as far as the window you asked for.
 
 The scripts are also a normal CLI, usable with no agent in the loop:
 
@@ -280,6 +310,15 @@ pricing mechanics, not usage measured directly from their platform.
 **v2** aims to make that symmetric: sampling usage directly from other CI
 providers — GitLab CI, CircleCI — as a *source*, not just a replay target, so
 the audit works for repos that don't run on GitHub Actions at all.
+
+**Planned: import billed minutes instead of sampling them.** Sampling is the
+weakest link in the pipeline — it walks recent run history, stops at a run cap,
+and extrapolates to a month, so the current-spend figure is an estimate of a
+number GitHub already knows exactly. Accepting a GitHub usage-export CSV as an
+alternative input would replace that estimate with the real billed minutes,
+remove the run cap and window questions entirely, and let the cross-vendor
+replay — the part with no substitute — run on exact figures. Not implemented
+yet; sampling is currently the only input.
 
 ## Repository layout
 
