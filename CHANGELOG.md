@@ -98,6 +98,29 @@ unversioned and updates by reinstall from `master`.
 
 ### Changed
 
+- **2026-08-06** — **README rewritten to match the format of
+  [`starslingdev/skills`](https://github.com/starslingdev/skills).** It had
+  grown to 453 lines with a table of contents, horizontal rules, and 15 tables
+  — including three separate renderings of the same `facebook/react` audit,
+  two of them stale. The sibling repo's README is 154 lines with no ToC, no
+  dividers and no tables: prose with bold lead-ins, then Install / First run /
+  Learn more / For maintainers / License, pointing at deeper docs rather than
+  inlining them.
+
+  Now 179 lines and zero tables. The three flags that make a total unreliable
+  (`is_like_for_like`, `has_unmodeled_fees`, `has_uncertain_rates`) are stated
+  once as prose instead of being explained in three places; the full worked
+  example lives only in `examples/react-audit.md`, with its headline — react
+  pays $0.00 because it is public, $648.43/mo had it been private — kept in the
+  README as two sentences; the ASCII pipeline diagram and repository-layout
+  tree were dropped in favour of links to `ARCHITECTURE.md` and
+  `maintainers/`. Non-goals moved from a bullet list into a single "Out of
+  scope" sentence.
+
+  Removing duplication was also the point: the stale react tables existed
+  because the same numbers were maintained in three places, and two of them
+  drifted. One copy cannot disagree with itself.
+
 - **2026-08-06** — **README states what `ci-cost` is for, and what it sits
   beside.** Two things were true of the project but absent from its own
   documentation.
