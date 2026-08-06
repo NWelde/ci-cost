@@ -46,6 +46,14 @@ REQUIRED_DRAFT_FIELDS = (
 REQUIRED_DRAFT_STRING_FIELDS = ("vendor", "drafted_at", "baseline_vendor")
 REQUIRED_EVIDENCE_FIELDS = ("source_quote", "reasoning", "confidence")
 
+# Evidence is keyed by runner class, with one exception: the vendor's fixed
+# monthly fee is a claim about the vendor rather than about a class, and it
+# needs a source quote for the same reason every rate does. "This vendor
+# charges nothing before usage" is a finding about a pricing page, not a
+# default — RunsOn's per-minute rates look unbeatable precisely because its
+# license fee lives somewhere else on the page.
+BASE_MONTHLY_COST_EVIDENCE_KEY = "base_monthly_cost"
+
 
 class VendorDraftError(RuntimeError):
     pass
@@ -93,7 +101,11 @@ def validate_vendor_draft(draft, path):
     # A verified-unavailable class is the highest-consequence claim in a
     # draft: it removes minutes from the vendor's total. It needs a source
     # quote just as much as a rate does, so evidence covers both.
-    validate_evidence(draft["evidence"], priced_classes | unavailable_classes, path)
+    validate_evidence(
+        draft["evidence"],
+        priced_classes | unavailable_classes | {BASE_MONTHLY_COST_EVIDENCE_KEY},
+        path,
+    )
     validate_needs_verification(draft, path)
 
 
@@ -133,8 +145,9 @@ def validate_evidence(evidence, expected_classes, path):
     missing_evidence = sorted(expected_classes - set(evidence))
     if missing_evidence:
         raise VendorDraftError(
-            f"Vendor draft {path}: runner class(es) {missing_evidence} are priced or marked unavailable "
-            "but have no entry in 'evidence'. Every claim needs the source line it came from."
+            f"Vendor draft {path}: {missing_evidence} are priced, marked unavailable, or state the "
+            "vendor's fixed monthly fee, but have no entry in 'evidence'. Every claim needs the "
+            "source line it came from."
         )
 
     unexpected_evidence = sorted(set(evidence) - expected_classes)
@@ -271,6 +284,22 @@ def render_draft_summary(draft):
         for runner_class in unavailable:
             confidence = draft["evidence"][runner_class]["confidence"]
             lines.append(f"  {runner_class:<24} confidence: {confidence}")
+
+    base_monthly_cost = proposed_entry["base_monthly_cost"]
+    base_confidence = draft["evidence"][BASE_MONTHLY_COST_EVIDENCE_KEY]["confidence"]
+    lines.append("")
+    if base_monthly_cost is None:
+        lines.append(
+            f"Fixed monthly fee: UNPRICEABLE (confidence: {base_confidence}) — "
+            f"{proposed_entry['base_cost_note']}"
+        )
+        lines.append(
+            "  This vendor's total will cover usage only, and it cannot be presented as cheapest."
+        )
+    elif base_monthly_cost:
+        lines.append(f"Fixed monthly fee: ${base_monthly_cost}/mo (confidence: {base_confidence})")
+    else:
+        lines.append(f"Fixed monthly fee: none — verified $0 (confidence: {base_confidence})")
 
     if pricing_model == "credit_based":
         lines.append("")

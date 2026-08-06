@@ -33,6 +33,65 @@ unversioned and updates by reinstall from `master`.
   under-counting a busier-than-estimated repo. This supersedes the prior
   approach below of asking the user to set the cap manually before every run.
 
+- **2026-08-05** — **Every catalog vendor must now declare a fixed monthly
+  fee, and it is part of the total.** `base_monthly_cost` is a required
+  field with the same three-state discipline as `runner_class_equivalents`:
+  `0` means verified-no-fee, a number means that much every month, and
+  `null` means a real fee exists that cannot be reduced to one figure — in
+  which case `base_cost_note` must say what it is, and `has_unmodeled_fees`
+  goes true so the vendor can't be presented as cheapest. Omitting the field
+  is a hard error, because "nobody checked" and "verified free" read
+  identically in a total and the difference is the whole point.
+
+  RunsOn forced this. Its per-minute rates are a pass-through of AWS spot
+  pricing with no markup, which makes it the cheapest row in most tables by
+  a wide margin, and it separately charges a tiered annual license fee from
+  EUR 300/yr. The catalog *knew* this — the vendor's own `notes` said "not
+  modeled here" — but `build_comparison.py` never propagated `notes` into
+  its output, so the caveat sat in the catalog with nothing downstream able
+  to report it. A reader got "cheapest alternative: runs-on, $124.92/mo"
+  with a materially incomplete number and no hint it was incomplete. Depot
+  was the same failure in the priceable direction: its `plan_tier` string
+  literally read "$20/mo base" while the total counted only minutes.
+
+  `total_monthly_cost` is now `usage_monthly_cost` plus the fee, with both
+  legs emitted so the arithmetic stays auditable instead of arriving as one
+  figure to be taken on trust — and the ordering reflects it, so a vendor
+  with cheap minutes and a large fee no longer sorts to the top on the
+  minutes alone. `notes` now reach the payload too.
+
+  Rejected: snapshotting an FX rate to price RunsOn's euro fee as a lower
+  bound. A currency rate drifts faster than anything else in a catalog whose
+  entire claim is reproducibility. Also rejected: dropping such a vendor
+  into `could_not_price`, which would remove a real and genuinely cheap
+  option over a fee small relative to its usage leg. Catalog bumped to
+  **v0.2.0** — the required field is a breaking schema change.
+
+- **2026-08-05** — **Public repositories are no longer billed for standard
+  runners, and repo visibility is sampled to know.** GitHub does not charge
+  for standard hosted runners on public repos; `ci-cost` did not model that,
+  so auditing an open-source project produced a confident four-figure
+  monthly spend against a real bill of $0. `pull_github_data.py` now reads
+  the repo endpoint for visibility, and the pricing layer zeroes standard
+  classes when the vendor's catalog entry declares
+  `standard_runners_free_for_public_repos`.
+
+  Two boundaries keep that honest. Larger (sized) runners *are* billed on
+  public repos, so only non-sized classes are zeroed. And the flag is
+  per-vendor rather than a global rule: a third-party runner host bills an
+  open-source project like anyone else, which is exactly what makes the
+  cross-vendor comparison meaningful for a public repo. Zeroed lines are
+  marked `free_on_public_repo` so the report explains them rather than
+  printing a table of bare zeroes that reads as a broken audit.
+
+  A plan's **included minutes** are deliberately handled the opposite way —
+  disclosed through `included_minutes_note`, never subtracted. The allowance
+  belongs to the account and is shared across every repo under it, and a
+  one-repo audit cannot see how much the other repos consumed. Netting it
+  out here would attribute an account-wide allowance to a single repo, which
+  is a guess dressed as arithmetic. Considered and rejected: asking the user
+  their plan tier and subtracting it anyway.
+
 - **2026-08-05** — **`ci-cost` SKILL.md's Phase 1 now asks about the
   `--max-runs` cap in the same breath as the window-days question, instead
   of only mentioning it as an after-the-fact report caveat.** `--max-runs`
@@ -116,6 +175,20 @@ unversioned and updates by reinstall from `master`.
   asks which of the two questions applies before writing any alias, and the
   "never do" list gained a rule against guessing which one or accepting an
   unvalidated vendor id.
+
+### Fixed
+
+- **2026-08-05** — **An authenticated `gh` now actually works.** The README
+  and SKILL.md both said an authenticated GitHub CLI was sufficient;
+  `read_github_token_from_env` read only `GITHUB_TOKEN` / `GH_TOKEN`. Anyone
+  who had run `gh auth login` and exported nothing — the common case — hit
+  "No GitHub token found" on the very first command of the audit.
+  `read_github_token` now falls back to `gh auth token`. An environment
+  token still wins, since exporting one is a deliberate choice of identity
+  that must beat whatever account `gh` happens to be logged into. Every
+  gh-can't-help case (not installed, not logged in, empty output, timeout)
+  returns None so the user gets the missing-token message rather than a
+  subprocess traceback.
 
 ### Changed
 

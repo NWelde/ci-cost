@@ -112,6 +112,33 @@ is deliberately not an accepted pricing model right now.
 Use the **cheapest standard pay-as-you-go tier**. Not the free tier, not
 enterprise or negotiated pricing.
 
+### 4b. Find the fixed monthly fee
+
+Per-minute rates are only half of what a vendor charges. Look specifically
+for a platform fee, a subscription floor, a plan minimum, or an amortized
+license on the tier you picked, and record it as `base_monthly_cost`:
+
+| What you found | Write |
+|---|---|
+| The page states the tier bills purely by usage | `0` |
+| A flat charge, e.g. "$20/month plus usage" | the monthly figure, e.g. `20.0` |
+| An annual fee | that figure divided by 12 |
+| A fee that is tiered, ranged, non-USD, or otherwise not one number | `null` plus a `base_cost_note` saying what it is |
+
+`0` is a finding, not a default — write it only when the page told you the
+tier has no fixed charge. If you could not establish it either way, that is
+`null` with a note saying so and a `needs_verification` entry, never `0`.
+
+This step exists because of RunsOn. Its per-minute rates are a pass-through
+of AWS spot pricing with no markup, which makes it the cheapest vendor in the
+catalog by a wide margin — and it separately charges a tiered annual license
+fee, in euros, on a different part of the page. A draft that records only the
+rate table produces a vendor that looks free and is not.
+
+Do **not** convert a currency and do **not** pick a point inside a range;
+both are `null` plus a note. A `null` fee makes `has_unmodeled_fees` true
+downstream, which is what stops the vendor being presented as cheapest.
+
 ### 5. Write the draft
 
 Write `maintainers/ci-cost/references/vendor-drafts/<vendor>.json`:
@@ -126,6 +153,7 @@ Write `maintainers/ci-cost/references/vendor-drafts/<vendor>.json`:
     "plan_tier": "Performance (pay-as-you-go, non-negotiated)",
     "source_url": "https://...",
     "snapshot_date": "YYYY-MM-DD",
+    "base_monthly_cost": 0,
     "credits_per_minute": { "linux-x64-default": 10 },
     "usd_per_credit": 0.0006,
     "runner_class_equivalents": {
@@ -143,6 +171,11 @@ Write `maintainers/ci-cost/references/vendor-drafts/<vendor>.json`:
       "source_quote": "Resource classes: docker, arm. No macOS tier listed.",
       "reasoning": "The pricing page has no macOS section at all.",
       "confidence": "high"
+    },
+    "base_monthly_cost": {
+      "source_quote": "Pay only for what you use. No platform fee.",
+      "reasoning": "The plan comparison table lists no monthly charge for this tier.",
+      "confidence": "high"
     }
   },
   "needs_verification": [
@@ -159,10 +192,14 @@ Rules the validator enforces, so get them right the first time:
 - Runner class names must be ones `classify_runner_labels` can actually
   produce. `linux-x64-4-core` is valid; `linux-x64-4core`, `linux-x64` and
   `ubuntu-latest` are not.
-- **Every priced class AND every class you mark `null` needs an `evidence`
-  entry** with a `source_quote` you actually saw on the page. A `null` is
-  the highest-consequence claim in the draft — it removes those minutes
-  from the vendor's total — so it has to be sourced, not just asserted.
+- **Every priced class, every class you mark `null`, AND `base_monthly_cost`
+  need an `evidence` entry** with a `source_quote` you actually saw on the
+  page. A `null` equivalent is the highest-consequence claim in the draft —
+  it removes those minutes from the vendor's total — so it has to be
+  sourced, not just asserted. `base_monthly_cost` is keyed in `evidence`
+  under that literal name, alongside the runner classes; "this tier has no
+  fixed fee" is a claim about a page, not a default, and it needs its quote
+  like everything else.
 - `runner_class_equivalents` must cover every priced class, and must not
   name a priced class that has no rate.
 - `needs_verification` items are objects, not prose strings. Each names a
@@ -228,6 +265,14 @@ The scannable rule list; each is detailed in the step named in parentheses.
 - **Convert credits to dollars yourself**, or put a `rates` field on a
   `credit_based` vendor. The catalog stores the arithmetic so it stays auditable
   (step 4).
+- **Write `base_monthly_cost: 0` because you didn't find a fee.** Zero means
+  the page said the tier bills purely by usage. "I looked and couldn't tell"
+  is `null` with a note and a `needs_verification` entry — a wrong zero makes
+  the vendor look cheapest on a total that is missing a charge, which is the
+  exact failure this field exists to prevent (step 4b).
+- **Convert a currency, or pick a figure inside a fee range.** Both are `null`
+  plus a `base_cost_note`. A snapshotted FX rate would go stale faster than
+  anything else in the catalog (step 4b).
 - **Open the PR without reading its body as the reviewer will.** If it doesn't
   give them enough to check a rate without opening the vendor's page, the
   evidence is too thin — fix the draft (step 7).

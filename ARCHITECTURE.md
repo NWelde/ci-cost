@@ -149,6 +149,54 @@ minutes" only becomes legible as "$19.84/month". Vendors are ordered
 cheapest-first for stable output, and the payload carries an `ordering_note`
 stating that this is not a ranking.
 
+## Why fixed fees are a first-class concept
+
+A vendor's per-minute rates are only part of what it charges, and the missing
+part fails in the same direction as partial coverage: the total comes out
+smaller than the vendor really is, so it sorts first and reads as the bargain.
+
+`base_monthly_cost` is therefore a **required** field on every catalog entry,
+with the same three-state discipline as `runner_class_equivalents`:
+
+| Value | Means | Effect on the total |
+|---|---|---|
+| `0` | verified: no fixed charge before usage | total is the usage leg |
+| `<n>` | verified: this much every month | added to the usage leg |
+| `null` | a fee exists that cannot be stated as one number | total is a **floor**; `has_unmodeled_fees` is true |
+| absent | — | **hard error** |
+
+RunsOn is why this exists. Its per-minute rates are an AWS spot pass-through
+with no markup, which makes it the cheapest row in most tables, and it
+separately charges a tiered annual license fee denominated in euros. Neither a
+snapshotted FX rate nor a guess at the volume tier belongs in a catalog whose
+claim is reproducibility, so the fee is `null` with a `base_cost_note`, and
+`has_unmodeled_fees` blocks the vendor from being presented as cheapest.
+
+`build_comparison.py` emits `usage_monthly_cost` and `base_monthly_cost`
+alongside `total_monthly_cost` so the arithmetic stays auditable rather than
+arriving as one figure to be taken on trust.
+
+## Why the free tier is priced, and the allowance is not
+
+GitHub does not charge for standard hosted runners on public repositories, so
+`pull_github_data.py` samples the repo's visibility and the pricing layer
+zeroes those classes when the catalog vendor declares
+`standard_runners_free_for_public_repos`. Without it, an open-source project
+gets told it spends four figures a month on runners nobody bills it for.
+
+Two boundaries hold that in place. Larger (sized) runners are billed on public
+repos at the usual rate, so only non-sized classes are zeroed. And the flag is
+per-vendor rather than global: a third-party runner host bills an open-source
+project like anyone else, which is exactly what makes the cross-vendor
+comparison meaningful for a public repo.
+
+A plan's **included minutes** are handled the opposite way — disclosed via
+`included_minutes_note`, never subtracted. The allowance belongs to the
+account and is shared across every repository under it, and a one-repo audit
+cannot see how much of it the other repos consumed. Subtracting it here would
+mean attributing an account-wide allowance to a single repo, which is a guess
+dressed as arithmetic.
+
 ## Tests
 
 Flat under `tests/`, one module per feature (`test_<feature>.py`), with a

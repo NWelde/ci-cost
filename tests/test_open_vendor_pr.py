@@ -17,6 +17,7 @@ def build_catalog():
                 "plan_tier": "Team",
                 "source_url": "https://example.com/gha",
                 "snapshot_date": "2026-08-02",
+                "base_monthly_cost": 0,
                 "rates": {"linux-x64-default": 0.006},
             }
         },
@@ -33,6 +34,7 @@ def build_draft(vendor="gitlab-ci"):
             "plan_tier": "Premium",
             "source_url": "https://example.com/pricing",
             "snapshot_date": "2026-08-03",
+            "base_monthly_cost": 0,
             "rates": {"linux-x64-default": 0.01, "macos": 0.06},
             "runner_class_equivalents": {
                 "linux-x64-default": "Linux small",
@@ -44,6 +46,7 @@ def build_draft(vendor="gitlab-ci"):
             "linux-x64-default": {"source_quote": "Linux small | cost factor 1", "reasoning": "default tier", "confidence": "high"},
             "macos": {"source_quote": "macOS M1 | medium | 6", "reasoning": "cheapest mac tier", "confidence": "medium"},
             "windows-arm64": {"source_quote": "table lists no Windows Arm64", "reasoning": "absent from a complete table", "confidence": "high"},
+            "base_monthly_cost": {"source_quote": "Pay only for what you use", "reasoning": "no platform fee on this tier", "confidence": "high"},
         },
         "needs_verification": [{"runner_class": "macos", "issue": "Beta status, rate may change."}],
     }
@@ -164,12 +167,14 @@ class TestPrBody:
             "plan_tier": "Performance",
             "source_url": "https://example.com/pricing",
             "snapshot_date": "2026-08-03",
+            "base_monthly_cost": 0,
             "credits_per_minute": {"linux-x64-default": 10},
             "usd_per_credit": 0.0006,
             "runner_class_equivalents": {"linux-x64-default": "docker/medium"},
         }
         draft["evidence"] = {
-            "linux-x64-default": {"source_quote": "10 credits/min", "reasoning": "medium tier", "confidence": "high"}
+            "linux-x64-default": {"source_quote": "10 credits/min", "reasoning": "medium tier", "confidence": "high"},
+            "base_monthly_cost": {"source_quote": "No platform fee", "reasoning": "usage-only billing", "confidence": "high"},
         }
         draft["needs_verification"] = []
 

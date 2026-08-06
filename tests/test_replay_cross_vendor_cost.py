@@ -23,25 +23,31 @@ def build_usage_profile(per_class_minutes_monthly=None):
     }
 
 
-def build_per_minute_vendor(rates=None, runner_class_equivalents=None):
+def build_per_minute_vendor(rates=None, runner_class_equivalents=None, base_monthly_cost=0, base_cost_note=None):
     vendor = {
         "pricing_model": "per_minute_by_runner_class",
         "plan_tier": "Team",
         "source_url": "https://example.com/pricing",
         "snapshot_date": "2026-08-03",
+        "base_monthly_cost": base_monthly_cost,
         "rates": {"linux-x64-default": 0.006} if rates is None else rates,
     }
+    if base_cost_note is not None:
+        vendor["base_cost_note"] = base_cost_note
     if runner_class_equivalents is not None:
         vendor["runner_class_equivalents"] = runner_class_equivalents
     return vendor
 
 
-def build_credit_vendor(credits_per_minute=None, usd_per_credit=0.0006, runner_class_equivalents=None):
+def build_credit_vendor(
+    credits_per_minute=None, usd_per_credit=0.0006, runner_class_equivalents=None, base_monthly_cost=0
+):
     vendor = {
         "pricing_model": "credit_based",
         "plan_tier": "Performance",
         "source_url": "https://example.com/pricing",
         "snapshot_date": "2026-08-03",
+        "base_monthly_cost": base_monthly_cost,
         "credits_per_minute": {"linux-x64-default": 10} if credits_per_minute is None else credits_per_minute,
         "usd_per_credit": usd_per_credit,
     }
@@ -327,3 +333,96 @@ def test_replays_against_the_real_catalog():
 
     assert result.total_monthly_cost == pytest.approx(1000 * 0.006 + 100 * 0.062)
     assert result.is_like_for_like
+
+
+# ---------------------------------------------------------------------------
+# Fixed monthly fees
+# ---------------------------------------------------------------------------
+
+class TestBaseMonthlyCostInReplay:
+    def test_total_is_usage_plus_the_fixed_fee(self):
+        catalog = build_catalog({
+            "depot": build_per_minute_vendor(rates={"linux-x64-default": 0.004}, base_monthly_cost=20.0)
+        })
+        profile = build_usage_profile(per_class_minutes_monthly={"linux-x64-default": 1000.0})
+
+        result = replay.replay_usage_for_vendor(profile, catalog, "depot")
+
+        assert result.usage_monthly_cost == pytest.approx(4.0)
+        assert result.base_monthly_cost == 20.0
+        assert result.total_monthly_cost == pytest.approx(24.0)
+        assert result.has_unmodeled_fees is False
+
+    def test_zero_fee_leaves_the_total_equal_to_usage(self):
+        catalog = build_catalog({
+            "acme": build_per_minute_vendor(rates={"linux-x64-default": 0.006}, base_monthly_cost=0)
+        })
+        profile = build_usage_profile(per_class_minutes_monthly={"linux-x64-default": 1000.0})
+
+        result = replay.replay_usage_for_vendor(profile, catalog, "acme")
+
+        assert result.usage_monthly_cost == pytest.approx(6.0)
+        assert result.total_monthly_cost == pytest.approx(6.0)
+        assert result.has_unmodeled_fees is False
+
+    # An unpriceable fee must not be silently coerced to zero; the total is
+    # the usage leg alone and the flag is what says so.
+    def test_unpriceable_fee_leaves_a_usage_only_total_and_raises_the_flag(self):
+        catalog = build_catalog({
+            "runs-on": build_per_minute_vendor(
+                rates={"linux-x64-default": 0.001},
+                base_monthly_cost=None,
+                base_cost_note="Annual license from EUR 300/yr.",
+            )
+        })
+        profile = build_usage_profile(per_class_minutes_monthly={"linux-x64-default": 1000.0})
+
+        result = replay.replay_usage_for_vendor(profile, catalog, "runs-on")
+
+        assert result.total_monthly_cost == pytest.approx(1.0)
+        assert result.has_unmodeled_fees is True
+        assert result.base_cost_note == "Annual license from EUR 300/yr."
+
+    def test_credit_based_vendor_also_carries_its_fixed_fee(self):
+        catalog = build_catalog({
+            "circleci": build_credit_vendor(
+                credits_per_minute={"linux-x64-default": 10},
+                usd_per_credit=0.0006,
+                base_monthly_cost=15.0,
+            )
+        })
+        profile = build_usage_profile(per_class_minutes_monthly={"linux-x64-default": 1000.0})
+
+        result = replay.replay_usage_for_vendor(profile, catalog, "circleci")
+
+        assert result.usage_monthly_cost == pytest.approx(6.0)
+        assert result.total_monthly_cost == pytest.approx(21.0)
+
+    # The ordering has to reflect the fee, or the vendor with a large fee and
+    # cheap minutes keeps sorting to the top of the table.
+    def test_ordering_accounts_for_the_fixed_fee(self):
+        catalog = build_catalog({
+            "cheap-minutes-big-fee": build_per_minute_vendor(
+                rates={"linux-x64-default": 0.001}, base_monthly_cost=50.0
+            ),
+            "dearer-minutes-no-fee": build_per_minute_vendor(
+                rates={"linux-x64-default": 0.006}, base_monthly_cost=0
+            ),
+        })
+        profile = build_usage_profile(per_class_minutes_monthly={"linux-x64-default": 1000.0})
+
+        results = replay.replay_usage_for_all_vendors(profile, catalog)
+
+        # 1.00 + 50.00 = 51.00 against 6.00 flat.
+        assert [r.vendor for r in results] == ["dearer-minutes-no-fee", "cheap-minutes-big-fee"]
+
+    def test_fee_applies_even_when_no_minutes_were_measured(self):
+        catalog = build_catalog({
+            "depot": build_per_minute_vendor(rates={"linux-x64-default": 0.004}, base_monthly_cost=20.0)
+        })
+        profile = build_usage_profile(per_class_minutes_monthly={})
+
+        result = replay.replay_usage_for_vendor(profile, catalog, "depot")
+
+        assert result.usage_monthly_cost == 0
+        assert result.total_monthly_cost == pytest.approx(20.0)
