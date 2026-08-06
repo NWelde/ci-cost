@@ -55,6 +55,36 @@ unversioned and updates by reinstall from `master`.
 
 ### Changed
 
+- **2026-08-06** — **README states what `ci-cost` is for, and what it sits
+  beside.** Two things were true of the project but absent from its own
+  documentation.
+
+  First, it is **not a billing tool** and never was. Sampled run history
+  extrapolated to a month is an approximation of a figure GitHub reports
+  exactly; presenting the tool as a spend dashboard invites comparison on the
+  one axis where it loses. The README now says so in the opening, in the
+  non-goals, and calls the tool what it is: an independent, vendor-agnostic
+  cost *approximator*, for the two questions a billing page cannot answer —
+  what the same workload costs elsewhere, and what a speed improvement is
+  worth in dollars.
+
+  Second, a new **"Using it with `ci-speed` and `ci-score`"** section makes the
+  composition explicit. `ci-cost` is the only one of the three that emits
+  dollars, which makes it the layer that converts the other two into budget
+  terms: before a speed pass it ranks runner classes by spend rather than
+  duration (macOS bills 10x Linux, so the slowest job is often not the
+  costliest one), and after a pass it prices the minutes removed. The skill's
+  frontmatter now names `ci-speed` and `ci-score` in its non-triggers instead
+  of only describing their territory, so the handoff is explicit to whatever
+  is routing between skills. No coupling: each skill still runs standalone and
+  `ci-cost` consumes nothing from either.
+
+  Also added to the non-goals: `ci-cost` ranks on modeled cost alone. Speed,
+  reliability, support and coverage breadth sit outside the model and any of
+  them can outweigh the dollar figure — a cheaper vendor here is cheaper, not
+  better. Stating that matters more than usual for a tool whose whole claim is
+  that it has no preferred answer.
+
 - **2026-08-06** — **CI no longer runs twice per commit on an open pull
   request.** `on: [push, pull_request]` fired both events for every branch
   push, running the full 3.9/3.13 matrix plus the catalog job twice for
