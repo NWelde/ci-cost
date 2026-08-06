@@ -251,7 +251,33 @@ def list_jobs_for_run(owner, repo, run_id):
     )
 
 
-DEFAULT_RUNNER_LABEL_ALIASES_PATH = "references/runner-label-aliases.json"
+# Deliberately relative to the working directory, unlike the pricing catalog:
+# this file records what a *particular audited repo* calls its runners, so it
+# belongs beside that repo rather than inside the installed skill. The dot
+# directory keeps it recognizable as tool state — an earlier version wrote a
+# bare `references/` folder into the top of whatever project was being
+# audited, which looks like something the project owns.
+DEFAULT_RUNNER_LABEL_ALIASES_PATH = ".ci-cost/runner-label-aliases.json"
+
+
+class InvalidRepoArgumentError(ValueError):
+    def __init__(self, value):
+        super().__init__(
+            f"Repository must be given as owner/repo, e.g. octocat/hello-world — got {value!r}."
+        )
+        self.value = value
+
+
+def split_owner_and_repo(value):
+    """Split an "owner/repo" argument, or raise a reportable error.
+
+    `value.split("/", 1)` on its own raises a bare ValueError that reaches the
+    user as a traceback, on the very first argument they type.
+    """
+    owner, sep, repo = value.partition("/")
+    if not sep or not owner.strip() or not repo.strip() or "/" in repo:
+        raise InvalidRepoArgumentError(value)
+    return owner, repo
 
 
 def load_runner_label_aliases(path, known_vendor_ids=None):
@@ -531,11 +557,11 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    owner, repo = args.repo.split("/", 1)
     try:
+        owner, repo = split_owner_and_repo(args.repo)
         catalog = lpc.load_pricing_catalog(args.pricing_catalog)
         label_aliases = load_runner_label_aliases(args.label_aliases, known_vendor_ids=set(catalog["vendors"]))
-    except (lpc.PricingCatalogError, InvalidRunnerLabelAliasError) as e:
+    except (InvalidRepoArgumentError, lpc.PricingCatalogError, InvalidRunnerLabelAliasError) as e:
         print(f"ci-cost: {e}", file=sys.stderr)
         sys.exit(1)
 
