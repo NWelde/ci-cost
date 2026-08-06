@@ -10,7 +10,7 @@ description: >-
   another CI vendor would be cheaper, (3) auditing or budgeting CI spend,
   (4) re-costing after CI usage or vendor pricing changed.
   Do not trigger for: making CI faster or diagnosing CI speed (use
-  `ci-speed`); CI best-practice or posture audits (use `ci-score`);
+  `ci-speedup`); CI best-practice or posture audits (use `ci-score`);
   enterprise or negotiated pricing; org-wide multi-repo aggregation; or
   estimating the effort of actually migrating a CI provider.
 ---
