@@ -6,6 +6,22 @@ import pytest
 
 import pull_github_data as pgd
 
+# Captured before the autouse stub below replaces the module attribute, so the
+# tests for this function itself can still reach the real implementation.
+REAL_FETCH_REPO_VISIBILITY = pgd.fetch_repo_visibility
+
+
+@pytest.fixture(autouse=True)
+def stub_repo_visibility(monkeypatch):
+    """Keep sampling tests off the network for the repo-metadata lookup.
+
+    Sampling calls the repo endpoint to learn whether the repo is public,
+    which is billed differently. Tests stub the runs and jobs endpoints
+    individually; without this they would make one real request each. Tests
+    about visibility itself override this with their own stub.
+    """
+    monkeypatch.setattr(pgd, "fetch_repo_visibility", lambda owner, repo: "private")
+
 
 # ---------------------------------------------------------------------------
 # classify_runner_labels
@@ -612,30 +628,111 @@ class TestSampleUsage:
 
 
 # ---------------------------------------------------------------------------
-# _get_auth_token
+# read_github_token
 # ---------------------------------------------------------------------------
 
+class FakeCompletedProcess:
+    def __init__(self, returncode=0, stdout=""):
+        self.returncode = returncode
+        self.stdout = stdout
+
+
+@pytest.fixture
+def no_gh_cli(monkeypatch):
+    """Make `gh auth token` behave as if the CLI isn't installed.
+
+    Without this, any test asserting "no token available" would pick up the
+    real `gh` token of whoever runs the suite — passing or failing based on
+    the developer's machine, and pulling a live credential into the test.
+    """
+    def gh_not_installed(*args, **kwargs):
+        raise FileNotFoundError("gh")
+
+    monkeypatch.setattr(pgd.subprocess, "run", gh_not_installed)
+
+
 class TestGetAuthToken:
-    def test_raises_when_no_token_set(self, monkeypatch):
+    def test_raises_when_no_token_set_and_no_gh_cli(self, monkeypatch, no_gh_cli):
         monkeypatch.delenv("GITHUB_TOKEN", raising=False)
         monkeypatch.delenv("GH_TOKEN", raising=False)
         with pytest.raises(pgd.GitHubApiError):
-            pgd.read_github_token_from_env()
+            pgd.read_github_token()
 
     def test_uses_github_token_when_set(self, monkeypatch):
         monkeypatch.setenv("GITHUB_TOKEN", "fake-token-for-tests")
         monkeypatch.delenv("GH_TOKEN", raising=False)
-        assert pgd.read_github_token_from_env() == "fake-token-for-tests"
+        assert pgd.read_github_token() == "fake-token-for-tests"
 
     def test_falls_back_to_gh_token_when_github_token_absent(self, monkeypatch):
         monkeypatch.delenv("GITHUB_TOKEN", raising=False)
         monkeypatch.setenv("GH_TOKEN", "fake-gh-token-for-tests")
-        assert pgd.read_github_token_from_env() == "fake-gh-token-for-tests"
+        assert pgd.read_github_token() == "fake-gh-token-for-tests"
 
     def test_github_token_takes_priority_over_gh_token(self, monkeypatch):
         monkeypatch.setenv("GITHUB_TOKEN", "fake-github-token-for-tests")
         monkeypatch.setenv("GH_TOKEN", "fake-gh-token-for-tests")
-        assert pgd.read_github_token_from_env() == "fake-github-token-for-tests"
+        assert pgd.read_github_token() == "fake-github-token-for-tests"
+
+    def test_falls_back_to_gh_cli_when_no_env_token(self, monkeypatch):
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        captured = {}
+
+        def fake_run(argv, **kwargs):
+            captured["argv"] = argv
+            return FakeCompletedProcess(stdout="fake-cli-token-for-tests\n")
+
+        monkeypatch.setattr(pgd.subprocess, "run", fake_run)
+        assert pgd.read_github_token() == "fake-cli-token-for-tests"
+        assert captured["argv"] == ["gh", "auth", "token"]
+
+    def test_env_token_wins_over_gh_cli(self, monkeypatch):
+        monkeypatch.setenv("GITHUB_TOKEN", "fake-env-token-for-tests")
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+
+        def gh_must_not_run(*args, **kwargs):
+            raise AssertionError("gh should not be consulted when an env token is set")
+
+        monkeypatch.setattr(pgd.subprocess, "run", gh_must_not_run)
+        assert pgd.read_github_token() == "fake-env-token-for-tests"
+
+    def test_raises_when_gh_cli_is_not_logged_in(self, monkeypatch):
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        monkeypatch.setattr(
+            pgd.subprocess, "run", lambda *a, **k: FakeCompletedProcess(returncode=1)
+        )
+        with pytest.raises(pgd.GitHubApiError):
+            pgd.read_github_token()
+
+    def test_raises_when_gh_cli_returns_empty_output(self, monkeypatch):
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        monkeypatch.setattr(
+            pgd.subprocess, "run", lambda *a, **k: FakeCompletedProcess(stdout="  \n")
+        )
+        with pytest.raises(pgd.GitHubApiError):
+            pgd.read_github_token()
+
+    def test_raises_when_gh_cli_times_out(self, monkeypatch):
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+
+        def gh_times_out(*args, **kwargs):
+            raise pgd.subprocess.TimeoutExpired(cmd="gh", timeout=1)
+
+        monkeypatch.setattr(pgd.subprocess, "run", gh_times_out)
+        with pytest.raises(pgd.GitHubApiError):
+            pgd.read_github_token()
+
+    def test_error_message_names_both_env_and_gh_login(self, monkeypatch, no_gh_cli):
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        with pytest.raises(pgd.GitHubApiError) as excinfo:
+            pgd.read_github_token()
+        message = str(excinfo.value)
+        assert "GITHUB_TOKEN" in message
+        assert "gh auth login" in message
 
     def test_request_builds_bearer_header_from_fake_token(self, monkeypatch):
         # Verify the Authorization header is built correctly using an
@@ -720,6 +817,7 @@ class TestUsageProfileToDict:
             "sampled_days": 9.87,
             "sampled_run_count": 5,
             "sampled_job_count": 12,
+            "repo_visibility": "private",
             "low_confidence": False,
             "per_class_minutes_sampled": {"linux": 123.46, "windows": 10.0},
             "per_class_minutes_monthly": {"linux": 987.65, "windows": 33.34},
@@ -856,6 +954,7 @@ class TestMainOutputFlag:
                     "plan_tier": "Team",
                     "source_url": "https://example.com",
                     "snapshot_date": "2026-08-02",
+                    "base_monthly_cost": 0,
                     "rates": {"linux-x64-default": 0.006},
                 },
             },
@@ -960,6 +1059,7 @@ class TestMainOutputFlag:
                     "plan_tier": "Team",
                     "source_url": "https://example.com",
                     "snapshot_date": "2026-08-02",
+                    "base_monthly_cost": 0,
                     "rates": {"linux-x64-default": 0.006},
                 },
                 "blacksmith": {
@@ -967,6 +1067,7 @@ class TestMainOutputFlag:
                     "plan_tier": "Team",
                     "source_url": "https://example.com",
                     "snapshot_date": "2026-08-02",
+                    "base_monthly_cost": 0,
                     "rates": {"linux-x64-default": 0.003},
                 },
             },
@@ -983,3 +1084,51 @@ class TestMainOutputFlag:
         printed = json.loads(capsys.readouterr().out)
         # 10 sampled minutes over a 5-day-old earliest run, extrapolated to 30 days.
         assert printed["per_class_minutes_monthly"] == {"vendor:blacksmith": pytest.approx(60.0)}
+
+
+# ---------------------------------------------------------------------------
+# Repository visibility
+# ---------------------------------------------------------------------------
+
+class TestFetchRepoVisibility:
+    def test_public_repo_reports_public(self, monkeypatch):
+        monkeypatch.setattr(pgd, "call_github_api", lambda path, params=None: {"private": False})
+        assert REAL_FETCH_REPO_VISIBILITY("facebook", "react") == "public"
+
+    def test_private_repo_reports_private(self, monkeypatch):
+        monkeypatch.setattr(pgd, "call_github_api", lambda path, params=None: {"private": True})
+        assert REAL_FETCH_REPO_VISIBILITY("acme", "widgets") == "private"
+
+    def test_it_asks_the_repo_endpoint(self, monkeypatch):
+        captured = {}
+
+        def fake_call(path, params=None):
+            captured["path"] = path
+            return {"private": True}
+
+        monkeypatch.setattr(pgd, "call_github_api", fake_call)
+        REAL_FETCH_REPO_VISIBILITY("acme", "widgets")
+
+        assert captured["path"] == "/repos/acme/widgets"
+
+
+class TestVisibilityInTheUsageProfile:
+    def _sample(self, monkeypatch, visibility):
+        run_at = datetime.now(timezone.utc) - timedelta(days=5)
+        runs = [{"id": 1, "created_at": run_at.strftime("%Y-%m-%dT%H:%M:%SZ")}]
+        jobs = [{
+            "id": 10, "runner_id": 3, "labels": ["ubuntu-latest"],
+            "started_at": "2026-08-01T00:00:00Z", "completed_at": "2026-08-01T00:10:00Z",
+        }]
+        monkeypatch.setattr(pgd, "fetch_repo_visibility", lambda owner, repo: visibility)
+        monkeypatch.setattr(pgd, "list_workflow_runs", lambda owner, repo, since=None, max_runs=200: runs)
+        monkeypatch.setattr(pgd, "list_jobs_for_run", lambda owner, repo, run_id: jobs)
+        return pgd.sample_ci_usage_from_github("acme", "widgets", window_days=30)
+
+    def test_public_visibility_is_recorded(self, monkeypatch):
+        profile = self._sample(monkeypatch, "public")
+        assert profile.repo_visibility == "public"
+        assert profile.to_dict()["repo_visibility"] == "public"
+
+    def test_private_visibility_is_recorded(self, monkeypatch):
+        assert self._sample(monkeypatch, "private").repo_visibility == "private"
