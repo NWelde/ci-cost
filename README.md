@@ -16,8 +16,8 @@ questions billing pages cannot answer:
   from one measured usage profile through its own pricing mechanics, so the
   comparison varies by pricing model and never by workload.
 - **What is a CI speed improvement actually worth?** Minutes saved become
-  dollars saved — see [using it with `ci-speed` and
-  `ci-score`](#using-it-with-ci-speed-and-ci-score).
+  dollars saved — see [using it with `ci-speedup` and
+  `ci-score`](#using-it-with-ci-speedup-and-ci-score).
 
 **Vendor-agnostic on purpose.** `ci-cost` is not published by a CI vendor and
 does not have a preferred answer. Every vendor in the catalog — including the
@@ -40,7 +40,7 @@ you are auditing.
 ## Contents
 
 - [Why not just multiply minutes by a rate?](#why-not-just-multiply-minutes-by-a-rate)
-- [Using it with `ci-speed` and `ci-score`](#using-it-with-ci-speed-and-ci-score)
+- [Using it with `ci-speedup` and `ci-score`](#using-it-with-ci-speedup-and-ci-score)
 - [Example: `facebook/react`](#example-facebookreact)
 - [Install](#install)
 - [Usage](#usage)
@@ -85,43 +85,53 @@ no substitute is the cross-vendor replay and the guardrails above.
 
 ---
 
-## Using it with `ci-speed` and `ci-score`
+## Using it with `ci-speedup` and `ci-score`
 
-`ci-cost` is built to sit alongside the other CI skills in this ecosystem, and
-it deliberately does **not** overlap them. Its skill description routes those
-requests away:
+`ci-cost` is built to sit alongside StarSling's CI skills —
+[`starslingdev/skills`](https://github.com/starslingdev/skills) — and
+deliberately does not overlap them:
 
 | You want to know | Use |
 |---|---|
-| Is my CI healthy? What should I fix? | `ci-score` — posture and best-practice audit |
-| Why is my CI slow? How do I speed it up? | `ci-speed` — diagnosis and optimization |
-| What does my CI cost, and what would it cost elsewhere? | **`ci-cost`** |
+| Is my CI config healthy? What should I fix? | [`ci-score`](https://github.com/starslingdev/skills/tree/main/skills/ci-score) — grades workflow YAML against eleven pass/fail best-practice checks |
+| Where is my CI slow, and what would speed it up? | [`ci-speedup`](https://github.com/starslingdev/skills/tree/main/skills/ci-speedup) — audits ~60 optimization patterns and reports the wall-clock and runner-minute savings of each |
+| What does that cost, and what would it cost elsewhere? | **`ci-cost`** |
 
-The three compose into a loop, and `ci-cost` is the only one that emits
-dollars — which is what makes the other two legible to whoever approves budget.
+The routing is mutual: `ci-score` sends speed questions to `ci-speedup`, both
+send cost questions away, and `ci-cost`'s own frontmatter names the other two.
+Nothing is coupled — each skill runs standalone, and `ci-cost` reads no output
+from either.
 
-**Before a speed pass — `ci-cost` tells you where to aim.** The comparison
-breaks spend down per runner class, and runner classes are not equally worth
-optimizing. macOS bills at $0.062/min against Linux's $0.006 — **10× more per
-minute**. On a repo where macOS is 30% of minutes but 80% of spend, one minute
-shaved off a macOS job is worth ten off a Linux one. Wall-clock time alone
-cannot tell you that; a value-ranked target list is a better input to
-`ci-speed` than a duration-ranked one.
+### Why the three fit together
 
-**After a speed pass — `ci-cost` tells you what it was worth.** Re-run it and
-the same deterministic arithmetic converts the minutes `ci-speed` removed into
-a monthly figure. "We cut build time 40%" is an engineering result; "that's
-$180/month" is the version that survives contact with a budget.
+`ci-speedup` already reports its findings in **runner-minutes saved**.
+`ci-cost` is the only one of the three that turns minutes into dollars. That
+makes the handoff direct in both directions:
+
+**Before an optimization pass — `ci-cost` says where the money is.** The
+comparison breaks spend down per runner class, and runner classes are not
+equally worth optimizing. macOS bills at $0.062/min against Linux's $0.006 —
+**10× more per minute**. On a repo where macOS is 30% of minutes but 80% of
+spend, a minute saved on a macOS job is worth ten saved on a Linux one. A
+duration-ranked target list and a value-ranked one are not the same list, and
+only the second one tells you what to fix first if the goal is spend.
+
+**After a pass — `ci-cost` prices what was saved.** Feed the minutes
+`ci-speedup` removed back through the same deterministic arithmetic. "We cut
+runner-minutes 40%" is an engineering result; "that's $180/month" is the
+version that survives contact with a budget.
 
 ```
-ci-score   →  finds what's wrong
-ci-cost    →  ranks it by money
-ci-speed   →  fixes the expensive things
-ci-cost    →  prices what the fix was worth
+ci-score    →  finds what's misconfigured
+ci-cost     →  ranks the workload by spend, not duration
+ci-speedup  →  removes minutes from the expensive jobs
+ci-cost     →  prices the minutes that went away
 ```
 
-Nothing here is coupled: each skill runs standalone, and `ci-cost` needs no
-output from either of the others. The loop is a workflow, not a dependency.
+And the question none of them answers on its own: once the workload is as small
+as it is going to get, **is it on the right runners?** That is the cross-vendor
+replay, and it is why `ci-cost` prices every vendor by the same rules —
+including StarSling's own — rather than arguing for a destination.
 
 ---
 
@@ -371,8 +381,8 @@ Catalog **v0.2.0** currently prices 8 vendors: `github-actions`, `gitlab-ci`,
   a saving justifies changing CI provider depends on things a tool can't see.
 - **It does not estimate migration effort.**
 - **It does not make your CI faster.** This is a spend audit, not a performance
-  or best-practice review — use `ci-speed` for the first and `ci-score` for the
-  second, and see [using it with them](#using-it-with-ci-speed-and-ci-score).
+  or best-practice review — use `ci-speedup` for the first and `ci-score` for the
+  second, and see [using it with them](#using-it-with-ci-speedup-and-ci-score).
 - **It does not rank vendors on anything but modeled cost.** Speed, reliability,
   support and coverage breadth are all outside the model, and any of them can
   matter more than the dollar figure. A cheaper vendor here is cheaper, not
