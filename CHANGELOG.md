@@ -11,6 +11,68 @@ unversioned and updates by reinstall from `master`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **2026-08-06** — **Four first-run defects, cleared for public release.**
+  None of these produced a wrong cost figure; all four made a working audit
+  look broken, or a broken one look fine.
+
+  **An empty sample looked like a real audit.** A repo with no Actions runs
+  in the window got a full eight-vendor table of `$0.00`, `low_confidence:
+  false`, and nothing anywhere saying nothing had been measured. Adding fixed
+  fees made it worse: a vendor's base fee is charged regardless of usage, so
+  `depot` showed $20.00 against zero minutes and became the only non-zero row
+  — an empty audit that reads as a very cheap repo. `build_comparison.py` now
+  emits `usage.no_measured_usage`, and both the JSON and the report say the
+  sample was empty and name the two things that cause it (the repo doesn't
+  use Actions, or the window is too narrow). Deliberately kept distinct from
+  `low_confidence`, which means there *was* usage but too little history to
+  extrapolate from — collapsing them would lose the difference between "we
+  measured nothing" and "we measured a little."
+
+  **`ci-cost octocat` raised a traceback.** `args.repo.split("/", 1)` threw a
+  bare `ValueError` on the most likely first typo a user makes, while every
+  other failure in the codebase reports as `ci-cost: <message>` and exits 1.
+  Now `split_owner_and_repo` raises `InvalidRepoArgumentError`, handled like
+  everything else.
+
+  **The runner-label alias file created a `references/` directory inside the
+  audited repo**, which looks like something that project owns, and SKILL.md
+  told the agent it was gitignored — true of *this* repo, false of the user's,
+  where it showed up as an unexplained untracked file. Moved to
+  `.ci-cost/runner-label-aliases.json`. It stays deliberately relative to the
+  working directory, because it records what a particular audited repo calls
+  its runners; the dot directory just makes it legible as tool state. SKILL.md
+  now instructs the agent to disclose the file and let the user decide whether
+  to commit or ignore it, rather than asserting something untrue about their
+  repo. No migration path: any existing file at the old location is simply not
+  found, and the next audit re-asks for the same human confirmation.
+
+  **`.gitignore` was missing the audit's own intermediate output** —
+  `usage-profile.json` and `comparison.json` are the same class of artifact as
+  `ci-cost-report.md`, which was already ignored. Added, along with
+  `.pytest_cache/` and `.claude/`.
+
+### Changed
+
+- **2026-08-06** — **CI no longer runs twice per commit on an open pull
+  request.** `on: [push, pull_request]` fired both events for every branch
+  push, running the full 3.9/3.13 matrix plus the catalog job twice for
+  identical trees. Pushes are now limited to `master`; branch commits are
+  covered by their PR, and merges to master still get a direct run.
+
+- **2026-08-06** — **The `facebook/react` example in README.md and
+  `examples/react-audit.md` regenerated from a real audit** against catalog
+  v0.2.0, replacing figures produced before public-repo pricing existed. The
+  example now shows react's actual spend of **$0.00/month** with every
+  alternative costing more — a deliberately unflattering demo, and the most
+  honest one available: a tool that says "don't migrate, you are already free"
+  is one to trust when it says the opposite. It also carries the $650.69
+  private-repo counterfactual, the `runs-on` unmodeled-fee caveat, Depot's fee
+  split, and a note on why ubicloud's rate is genuinely low rather than a
+  catalog error. `examples/react-audit.md` had additionally been showing
+  `react/react` rather than `facebook/react`.
+
 ### Added
 
 - **2026-08-06** — **CI runs on GitHub Actions, on every push and pull
