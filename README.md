@@ -4,7 +4,6 @@ An independent, vendor-agnostic **cost approximator** for CI. It answers the two
 questions a billing page cannot: what would this same workload cost on a
 different vendor, and what is a CI speed improvement worth in dollars.
 
-[![tests](https://github.com/NWelde/ci-cost/actions/workflows/tests.yml/badge.svg)](https://github.com/NWelde/ci-cost/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-stdlib%20only-brightgreen)
@@ -172,7 +171,8 @@ uv run --python 3.9 --with pytest python -m pytest tests/ -q   # the CI floor
 
 CI runs the suite on Python 3.9 and 3.13 plus a catalog-validation job, on every
 push to `master` and every pull request
-([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). Fork pull
+requests require maintainer approval before any workflow runs.
 
 ## License
 
