@@ -30,6 +30,7 @@ def build_vendor(
     source_url="https://example.com/pricing",
     snapshot_date="2026-08-02",
     rates=None,
+    base_monthly_cost=0,
     omit_fields=(),
 ):
     vendor = {
@@ -37,6 +38,7 @@ def build_vendor(
         "plan_tier": plan_tier,
         "source_url": source_url,
         "snapshot_date": snapshot_date,
+        "base_monthly_cost": base_monthly_cost,
         "rates": {"linux-x64-default": 0.006} if rates is None else rates,
     }
     for field in omit_fields:
@@ -57,7 +59,7 @@ def write_json(path, data):
 def test_load_pricing_catalog_happy_path_loads_real_catalog():
     catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
 
-    assert catalog["catalog_version"] == "0.1.0"
+    assert catalog["catalog_version"] == "0.2.0"
     assert "vendors" in catalog
     assert "github-actions" in catalog["vendors"]
 
@@ -146,6 +148,7 @@ def test_validate_vendor_entry_not_a_dict():
         ("pricing_model",),
         ("plan_tier", "source_url"),
         ("pricing_model", "plan_tier", "source_url", "snapshot_date"),
+        ("base_monthly_cost",),
     ],
 )
 def test_validate_vendor_entry_missing_required_fields(omit_fields):
@@ -375,6 +378,7 @@ def build_credit_vendor(
     credits_per_minute=None,
     usd_per_credit=0.0006,
     runner_class_equivalents=None,
+    base_monthly_cost=0,
     omit_fields=(),
 ):
     vendor = {
@@ -382,6 +386,7 @@ def build_credit_vendor(
         "plan_tier": "Performance",
         "source_url": "https://example.com/pricing",
         "snapshot_date": "2026-08-03",
+        "base_monthly_cost": base_monthly_cost,
         "credits_per_minute": {"linux-x64-default": 10} if credits_per_minute is None else credits_per_minute,
         "usd_per_credit": usd_per_credit,
     }
@@ -508,3 +513,196 @@ class TestRunnerClassEquivalents:
         catalog = build_catalog(vendors={"github-actions": build_vendor()})
 
         assert lpc.get_unavailable_runner_classes(catalog, "github-actions") == set()
+
+
+# ---------------------------------------------------------------------------
+# base_monthly_cost
+# ---------------------------------------------------------------------------
+
+class TestBaseMonthlyCost:
+    def test_zero_is_valid_and_means_no_fixed_fee(self):
+        vendor = build_vendor(base_monthly_cost=0)
+        lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+        assert lpc.vendor_base_monthly_cost(vendor) == 0
+        assert lpc.vendor_has_unmodeled_fees(vendor) is False
+
+    def test_positive_fee_is_valid(self):
+        vendor = build_vendor(base_monthly_cost=20.0)
+        lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+        assert lpc.vendor_base_monthly_cost(vendor) == 20.0
+        assert lpc.vendor_has_unmodeled_fees(vendor) is False
+
+    # The field is required precisely so that "nobody checked" cannot be
+    # written the same way as "verified free".
+    def test_omitting_the_field_is_rejected(self):
+        vendor = build_vendor(omit_fields=("base_monthly_cost",))
+        with pytest.raises(lpc.PricingCatalogError, match="base_monthly_cost"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    def test_null_with_a_note_is_valid_and_flags_unmodeled_fees(self):
+        vendor = build_vendor(base_monthly_cost=None)
+        vendor["base_cost_note"] = "Annual license from EUR 300/yr, tiered by runner volume."
+        lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+        assert lpc.vendor_base_monthly_cost(vendor) is None
+        assert lpc.vendor_has_unmodeled_fees(vendor) is True
+
+    # A null with no explanation is the worst of both worlds: the total is
+    # understated and nothing says why.
+    def test_null_without_a_note_is_rejected(self):
+        vendor = build_vendor(base_monthly_cost=None)
+        with pytest.raises(lpc.PricingCatalogError, match="base_cost_note"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    @pytest.mark.parametrize("blank_note", ["", "   "])
+    def test_null_with_a_blank_note_is_rejected(self, blank_note):
+        vendor = build_vendor(base_monthly_cost=None)
+        vendor["base_cost_note"] = blank_note
+        with pytest.raises(lpc.PricingCatalogError, match="base_cost_note"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    def test_negative_fee_is_rejected(self):
+        vendor = build_vendor(base_monthly_cost=-5)
+        with pytest.raises(lpc.PricingCatalogError, match="base_monthly_cost"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    @pytest.mark.parametrize("bad_value", [math.nan, math.inf, -math.inf])
+    def test_non_finite_fee_is_rejected(self, bad_value):
+        vendor = build_vendor(base_monthly_cost=bad_value)
+        with pytest.raises(lpc.PricingCatalogError, match="base_monthly_cost"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    def test_string_fee_is_rejected(self):
+        vendor = build_vendor(base_monthly_cost="20")
+        with pytest.raises(lpc.PricingCatalogError, match="must be a number or null"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    # bool is an int subclass in Python, so True would otherwise sail through
+    # as a $1/month fee.
+    def test_boolean_fee_is_rejected(self):
+        vendor = build_vendor(base_monthly_cost=True)
+        with pytest.raises(lpc.PricingCatalogError, match="must be a number or null"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+
+class TestRealCatalogDeclaresEveryFee:
+    def test_every_vendor_declares_a_base_monthly_cost(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        for vendor_name, vendor in catalog["vendors"].items():
+            assert "base_monthly_cost" in vendor, vendor_name
+
+    def test_depot_carries_its_twenty_dollar_plan_base(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        assert catalog["vendors"]["depot"]["base_monthly_cost"] == 20.0
+
+    # RunsOn is the case the null state exists for: its per-minute rates are
+    # an AWS pass-through with no markup, which makes it the cheapest row in
+    # the table while a separate annual license fee sits outside the total.
+    def test_runs_on_records_its_license_fee_as_unpriceable(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        runs_on = catalog["vendors"]["runs-on"]
+        assert lpc.vendor_has_unmodeled_fees(runs_on) is True
+        assert "license" in runs_on["base_cost_note"].lower()
+
+
+# ---------------------------------------------------------------------------
+# The public-repo free tier
+# ---------------------------------------------------------------------------
+
+class TestLargerRunnerClasses:
+    @pytest.mark.parametrize("runner_class", [
+        "linux-x64-4-core", "linux-arm64-16-core", "windows-x64-8-core", "macos-12-core",
+    ])
+    def test_sized_classes_are_larger_runners(self, runner_class):
+        assert lpc.is_larger_runner_class(runner_class) is True
+
+    @pytest.mark.parametrize("runner_class", [
+        "linux-x64-default", "linux-arm64", "windows-x64", "windows-arm64", "macos",
+    ])
+    def test_standard_classes_are_not_larger_runners(self, runner_class):
+        assert lpc.is_larger_runner_class(runner_class) is False
+
+
+class TestRateTableForRepoVisibility:
+    def _vendor(self, free=True):
+        vendor = build_vendor()
+        if free:
+            vendor["standard_runners_free_for_public_repos"] = True
+        return vendor
+
+    def test_private_repo_pays_the_normal_rates(self):
+        rates = {"linux-x64-default": 0.006, "linux-x64-4-core": 0.032}
+
+        effective, free_classes = lpc.rate_table_for_repo_visibility(self._vendor(), rates, "private")
+
+        assert effective == rates
+        assert free_classes == set()
+
+    def test_public_repo_pays_nothing_for_standard_runners(self):
+        rates = {"linux-x64-default": 0.006, "macos": 0.062}
+
+        effective, free_classes = lpc.rate_table_for_repo_visibility(self._vendor(), rates, "public")
+
+        assert effective == {"linux-x64-default": 0, "macos": 0}
+        assert free_classes == {"linux-x64-default", "macos"}
+
+    # Larger runners are billed on public repos at the usual rate. Zeroing
+    # them too would understate an open-source project that uses them.
+    def test_public_repo_still_pays_for_larger_runners(self):
+        rates = {"linux-x64-default": 0.006, "linux-x64-16-core": 0.032}
+
+        effective, free_classes = lpc.rate_table_for_repo_visibility(self._vendor(), rates, "public")
+
+        assert effective == {"linux-x64-default": 0, "linux-x64-16-core": 0.032}
+        assert free_classes == {"linux-x64-default"}
+
+    # Free-on-public is a per-vendor policy, not a universal one: a
+    # third-party runner host charges an OSS project the same as anyone else.
+    def test_vendor_without_the_policy_charges_public_repos_normally(self):
+        rates = {"linux-x64-default": 0.004}
+
+        effective, free_classes = lpc.rate_table_for_repo_visibility(
+            self._vendor(free=False), rates, "public"
+        )
+
+        assert effective == rates
+        assert free_classes == set()
+
+    def test_unknown_visibility_is_treated_as_billable(self):
+        rates = {"linux-x64-default": 0.006}
+
+        effective, _ = lpc.rate_table_for_repo_visibility(self._vendor(), rates, None)
+
+        assert effective == rates
+
+    def test_non_boolean_policy_flag_is_rejected(self):
+        vendor = build_vendor()
+        vendor["standard_runners_free_for_public_repos"] = "yes"
+
+        with pytest.raises(lpc.PricingCatalogError, match="standard_runners_free_for_public_repos"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    def test_blank_included_minutes_note_is_rejected(self):
+        vendor = build_vendor()
+        vendor["included_minutes_note"] = "   "
+
+        with pytest.raises(lpc.PricingCatalogError, match="included_minutes_note"):
+            lpc.validate_vendor_entry("acme", vendor, "some/path.json")
+
+    def test_real_catalog_marks_github_actions_free_on_public_repos(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        gha = catalog["vendors"]["github-actions"]
+
+        assert gha["standard_runners_free_for_public_repos"] is True
+        assert "3,000" in gha["included_minutes_note"]
+
+    # Only GitHub gives its own runners away on public repos; a third-party
+    # host inheriting that flag would report an OSS project as free on a
+    # vendor that would in fact bill it.
+    def test_no_other_vendor_claims_the_free_tier(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+
+        claiming = {
+            name for name, vendor in catalog["vendors"].items()
+            if vendor.get("standard_runners_free_for_public_repos")
+        }
+        assert claiming == {"github-actions"}
