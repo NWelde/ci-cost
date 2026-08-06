@@ -772,3 +772,49 @@ class TestPublicRepoFreeTierInCurrentVendorCost:
         content = output_path.read_text()
         assert "Total estimated monthly cost: $0.00" in content
         assert "public repositories" in content
+
+
+# ---------------------------------------------------------------------------
+# Empty samples in the report
+# ---------------------------------------------------------------------------
+
+class TestNoMeasuredUsageInTheReport:
+    def test_empty_line_items_produce_an_explicit_warning(self):
+        report = ccvc.render_cost_report(
+            build_usage_profile(per_class_minutes_monthly={}),
+            [], 0, "github-actions", "2026-08-02", "0.2.0",
+        )
+
+        assert "**No measured usage.**" in report
+        assert "no billable runner minutes" in report
+
+    def test_all_zero_minutes_also_warns(self):
+        report = ccvc.render_cost_report(
+            build_usage_profile(),
+            [{"runner_class": "linux-x64-default", "monthly_minutes": 0.0,
+              "rate_per_minute": 0.006, "monthly_cost": 0.0}],
+            0, "github-actions", "2026-08-02", "0.2.0",
+        )
+
+        assert "**No measured usage.**" in report
+
+    def test_real_usage_produces_no_such_warning(self):
+        report = ccvc.render_cost_report(
+            build_usage_profile(),
+            [{"runner_class": "linux-x64-default", "monthly_minutes": 1000.0,
+              "rate_per_minute": 0.006, "monthly_cost": 6.0}],
+            6.0, "github-actions", "2026-08-02", "0.2.0",
+        )
+
+        assert "No measured usage" not in report
+
+    # The warning has to name the two things that actually cause it, or the
+    # reader has no next step.
+    def test_warning_names_the_likely_causes(self):
+        report = ccvc.render_cost_report(
+            build_usage_profile(per_class_minutes_monthly={}),
+            [], 0, "github-actions", "2026-08-02", "0.2.0",
+        )
+
+        assert "GitHub Actions" in report
+        assert "window" in report
