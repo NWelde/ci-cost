@@ -347,6 +347,36 @@
         "windows-arm64": "The pricing page's arch filter has exactly four tabs \u2014 x64 (intel/amd), arm64, windows, gpu \u2014 with no separate Windows-ARM option, and the Windows tab's own instance list (m8i/c8i family) is x64-only. No Windows ARM offering exists anywhere on the page.",
         "macos": "RunsOn's runner architecture filter lists only x64 (intel/amd), arm64, windows, and gpu \u2014 no macOS option appears anywhere on the pricing page."
       }
+    },
+    "tenki": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Starter (pay-as-you-go usage beyond $10 monthly credits; the posted per-core-minute overage rate is the same on Team, which only raises the credit allotment and core caps)",
+      "source_url": "https://tenki.cloud/pricing",
+      "snapshot_date": "2026-08-04",
+      "rates": {
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-x64-64-core": 0.128
+      },
+      "runner_class_equivalents": {
+        "linux-x64-4-core": "x64 Runners, 4 cores",
+        "linux-x64-8-core": "x64 Runners, 8 cores",
+        "linux-x64-16-core": "x64 Runners, 16 cores",
+        "linux-x64-32-core": "x64 Runners, 32 cores",
+        "linux-x64-64-core": "x64 Runners, 64 cores",
+        "linux-x64-default": null,
+        "linux-arm64": null,
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
+      },
+      "notes": {
+        "linux-x64-4-core": "Derived as core_count \u00d7 $0.002/core/minute from the vendor's own posted 'x64 Runners' rate, not a separately listed tier price.",
+        "linux-x64-64-core": "64 cores is the maximum stated on the Team plan ('Up to 64 cores and 256 GB RAM Runners'); larger sizes aren't offered.",
+        "macos": "Tenki bills 'macOS Runners' at $0.025 per core/minute (same per-core mechanism as x64), but the page never states a default/unsized macOS configuration or confirms macOS runners actually scale across the same core range as x64 \u2014 recorded as null rather than guessed. See needs_verification."
+      }
     }
   }
 }
