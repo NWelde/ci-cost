@@ -1,95 +1,123 @@
 # Example report — the React repository
 
-This is a real, unedited `ci-cost` run against a public repository, kept here so
-you can see the shape of the output before installing anything. It is a
-snapshot: the numbers reflect catalog version `0.1.0` and that repo's run
-history on the date below, and they will not match what you get today.
+This is a real `ci-cost` run against a public repository, kept here so you can
+see the shape of the output before installing anything. It is a snapshot: the
+numbers reflect catalog version `0.2.0` and that repo's run history on the date
+below, and they will not match what you get today.
 
-Note the sampling caveat at the top — the report leads with the limits of its
-own measurement rather than burying them.
+Two things worth watching for. The report leads with the limits of its own
+measurement rather than burying them. And it reports `facebook/react`'s actual
+GitHub Actions spend as **$0.00** — because it is a public repository — while
+still pricing the cross-vendor column, which is what makes the comparison
+useful rather than vacuous.
 
 ---
 
-# CI Cost Audit — `react/react`
+# CI Cost Audit — `facebook/react`
 
-Generated 2026-08-06 · catalog version `0.1.0`
+Generated 2026-08-06 · catalog version `0.2.0`
 
-> **Sampling caveat — read this first.** A 10-day window was requested, but the
-> sampler's default cap of 200 runs was reached after **1.38 days** of history.
-> This repo is busy enough that 10 days of runs do not fit in 200 runs, so the
-> monthly figures below are extrapolated from roughly a day and a half of
-> activity, not from ten days. `low_confidence` came back `false` (the earliest
-> sampled run was more than a day old), but a bursty week — a release, a large
-> refactor, a CI outage — would move these numbers. Re-run with a higher
-> `--max-runs` for a genuinely 10-day picture.
+> **Sampling caveat — read this first.** A 2-day window was requested, but the
+> run cap (200, auto-sized from this repo's recent activity) was reached after
+> **1.33 days** of history. This repo is busy enough that 2 days of runs do not
+> fit in 200 runs — the profile records `window_possibly_truncated: true`. The
+> monthly figures below are therefore extrapolated from about a day and a third
+> of activity. `low_confidence` came back `false` (the earliest sampled run was
+> more than a day old), but a bursty period — a release, a large refactor, a CI
+> outage — would move these numbers. Re-run with a higher `--max-runs` for a
+> genuinely 2-day picture.
 
-## What CI costs today
+## What this repository pays today
 
-**$437.48/month** on GitHub Actions, modeled from 2,574 sampled jobs across 200
-runs, extrapolating to **72,912.51 minutes/month** — all of it on one runner
-class, `linux-x64-default`.
+**$0.00/month.**
 
-## The cheapest alternative that can run the whole workload
+`facebook/react` is a **public repository**, and GitHub does not charge for
+standard hosted runners on public repositories. Every minute measured here fell
+into `linux-x64-default`, a standard runner class, so the entire bill is zero.
+This is not an error or an empty sample — 4,216 jobs were measured. It is what
+the repository actually pays.
 
-**runs-on — $72.91/month**, a difference of **$364.56/month** versus GitHub
-Actions (about 83% lower). Every vendor in the catalog priced this workload
-like-for-like: the repo uses a single standard Linux runner class, which every
-vendor supports, so nothing was excluded from any total and no vendor came back
-unpriceable.
+Larger (sized) runners *are* billed on public repositories at their usual rate.
+React's sampled usage contains none, so nothing is chargeable.
 
-That also means the comparison here is unusually simple — it is one rate
-against another on the same minutes. The spread between vendors is entirely a
-per-minute rate difference, not a capability difference.
+## What was measured
 
-## Comparison
+| | |
+|---|---|
+| Window requested | 2 days |
+| History actually sampled | 1.33 days (`window_possibly_truncated: true`) |
+| Workflow runs | 200 (cap auto-sized from ~50 runs/day estimate) |
+| Jobs | 4,216 |
+| Runner classes seen | `linux-x64-default` only |
+| Measured minutes | 4,793.50 |
+| Extrapolated monthly minutes | 108,448.58 |
 
-| Vendor | Modeled monthly cost | Pricing model | Plan tier assumed | Snapshot |
-|---|---|---|---|---|
-| runs-on | $72.91 | self-hosted compute estimate | Commercial Starter (annual license; AWS compute billed by AWS at spot rates) | 2026-08-04 |
-| ubicloud | $116.66 | per-minute by runner class | Premium Runners (pay-as-you-go) | 2026-08-04 |
-| blacksmith | $291.65 | per-minute by runner class | Pay-as-you-go | 2026-08-04 |
-| depot | $291.65 | per-minute by runner class | Developer ($20/mo base + PAYG overage) | 2026-08-04 |
-| starsling | $291.65 | per-minute by runner class | Usage-based (pay-as-you-go) | 2026-08-03 |
-| warpbuild | $291.65 | per-minute by runner class | Cloud Runners (pay-as-you-go) | 2026-08-04 |
-| **github-actions (current)** | **$437.48** | per-minute by runner class | Team (pay-as-you-go) | 2026-08-02 |
-| gitlab-ci | $729.13 | per-minute by runner class | GitLab.com SaaS hosted runners, compute-minutes add-on | 2026-08-03 |
+## What the same usage would cost elsewhere
 
-Two things about the table worth reading carefully:
+Because the current bill is $0.00, **nothing below is a saving** — every vendor
+listed would cost more than staying where this repository already is. The table
+is useful as a picture of relative pricing, not as a migration case.
 
-- **runs-on is not a like-for-like billing model even though it is a
-  like-for-like *capability* model.** Its figure is a self-hosted compute
-  estimate: AWS bills the compute directly at spot rates, and the annual
-  license is separate. It is priced against the same minutes as everyone else,
-  but the number behaves differently — spot pricing moves, and the operational
-  work of running your own runners is not in it.
-- **Four vendors tie at $291.65** because the catalog has them at the same
-  per-minute rate for standard Linux. On a single-runner-class workload like
-  this one, nothing in the cost math distinguishes them.
+| Vendor | Modeled monthly cost | Pricing-model basis | Plan tier assumed | Catalog snapshot |
+|---|---:|---|---|---|
+| **GitHub Actions** *(current)* | **$0.00** | per-minute by runner class | Team (pay-as-you-go, non-negotiated) | 2026-08-02 |
+| runs-on ⚠ | $108.45 | self-hosted compute estimate | Commercial Starter (annual license, cheapest tier; AWS compute billed by AWS at spot rates) | 2026-08-04 |
+| ubicloud | $173.52 | per-minute by runner class | Premium Runners (pay-as-you-go, non-negotiated) | 2026-08-04 |
+| blacksmith | $433.79 | per-minute by runner class | Pay-as-you-go (non-negotiated) | 2026-08-04 |
+| starsling | $433.79 | per-minute by runner class | Usage-based (pay-as-you-go, non-negotiated) | 2026-08-03 |
+| warpbuild | $433.79 | per-minute by runner class | Cloud Runners (pay-as-you-go, non-negotiated) | 2026-08-04 |
+| depot | $453.79 | per-minute by runner class | Developer ($20/mo base, pay-as-you-go overage) | 2026-08-04 |
+| gitlab-ci | $1,084.49 | per-minute by runner class | GitLab.com SaaS hosted runners, compute-minutes add-on | 2026-08-03 |
 
-## Vendors that cannot run the full workload
+Every vendor came back `is_like_for_like: true`: react's sampled CI is entirely
+`linux-x64-default`, which the whole catalog prices, so no vendor was excluded
+for lack of coverage.
 
-None. Every vendor in the catalog priced this workload in full
-(`is_like_for_like: true` across the board, zero excluded minutes).
+## Vendors whose total does not cover their whole cost
 
-## Vendors that could not be priced
+**⚠ runs-on — `has_unmodeled_fees: true`.** The $108.45 above is the AWS compute
+leg only. RunsOn separately charges a flat annual license fee, from EUR 300/yr
+and tiered by monthly runner volume, which this catalog does not model: the
+amount depends on a volume tier and is denominated in euros, so no single dollar
+figure states it honestly. Treat $108.45 as a floor, not a total. Note also that
+`self_hosted_compute_estimate` means this is your own AWS bill for
+infrastructure you run, priced at spot rates — not a hosted service price like
+the rows beneath it.
 
-None.
+**depot** carries a priceable fixed fee, so its total includes it: $433.79 of
+minutes plus a $20.00/month plan base = $453.79.
 
-## Usage attributed to another vendor
+No vendors were unpriceable (`could_not_price` was empty), and no usage was
+attributed to another vendor.
 
-None — no runner labels in this repo were confirmed as already running on a
-third-party vendor.
+## Rate caveats from the catalog
+
+- **`github-actions` / `linux-x64-default`** — GitHub bills default
+  (non-sized) Linux x64 jobs as either `actions_linux_slim` ($0.002/min) or
+  `actions_linux` ($0.006/min), and nothing in the job data indicates which.
+  The catalog assumes the higher rate so cost is never understated. This does
+  not affect the $0.00 above, but it does bound the counterfactual below.
+- **Included minutes** — paid GitHub plans include a monthly allowance of
+  Actions minutes account-wide. It is shared across every repository under the
+  account, so `ci-cost` discloses it rather than subtracting it from any single
+  repo's figure.
+
+## Counterfactual
+
+Had this been a **private** repository, the same 108,448.58 monthly minutes
+would model to **$650.69/month** on GitHub Actions at the catalogued Team rate —
+which is what makes the third-party column above worth reading at all. Because
+of the slim/standard ambiguity noted above, treat that as an upper bound.
 
 ## Provenance
 
-- Catalog version: `0.1.0`
-- Rate snapshot dates: GitHub Actions 2026-08-02; GitLab CI and Starsling
-  2026-08-03; Blacksmith, Depot, Ubicloud, WarpBuild and runs-on 2026-08-04
-- All plan tiers are public, non-negotiated list rates. Enterprise or
-  negotiated pricing is not modeled.
-- Catalog disclaimer: *rates are a snapshot, not live. Verify against each
-  vendor's current pricing page before acting on these numbers.*
+- Catalog version: `0.2.0`
+- Snapshot dates: github-actions 2026-08-02 · starsling 2026-08-03 · gitlab-ci
+  2026-08-03 · warpbuild 2026-08-04 · ubicloud 2026-08-04 · depot 2026-08-04 ·
+  blacksmith 2026-08-04 · runs-on 2026-08-04
+- **Rates are a snapshot, not live. Verify against each vendor's current
+  pricing page before acting on these numbers.**
 
-The computed figures are deterministic — the same usage profile against the
-same pinned catalog always produces the same table. The surrounding prose is
-not; it is my reading of what the numbers mean for this repo.
+The computed table is deterministic — a pinned catalog version plus a usage
+profile always produce the same figures. This prose is not: it was written by an
+agent interpreting those figures.
