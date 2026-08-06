@@ -1,12 +1,30 @@
 # ci-cost
 
-**Third-party CI runners advertise big savings. What is the switch actually
-worth for *your* workload?**
+**An independent, vendor-agnostic cost approximator for CI.** What is your
+workload worth in dollars — on the runners you use now, and on everyone else's?
 
 `ci-cost` measures your repository's real GitHub Actions usage, then replays
 those exact minutes through every other vendor's pricing mechanics — including
 the fixed fees the pricing pages bury, and the vendors that cannot run your
 jobs at all.
+
+**It is not a billing tool.** GitHub already has one, and for "what was I
+charged last month" it is the source of truth. `ci-cost` exists for the two
+questions billing pages cannot answer:
+
+- **What would this same workload cost somewhere else?** Every vendor is priced
+  from one measured usage profile through its own pricing mechanics, so the
+  comparison varies by pricing model and never by workload.
+- **What is a CI speed improvement actually worth?** Minutes saved become
+  dollars saved — see [using it with `ci-speed` and
+  `ci-score`](#using-it-with-ci-speed-and-ci-score).
+
+**Vendor-agnostic on purpose.** `ci-cost` is not published by a CI vendor and
+does not have a preferred answer. Every vendor in the catalog — including the
+one whose ecosystem this is built for — is priced by the same rules, from the
+same measured minutes, and is subject to the same guardrails when its total
+would flatter it unfairly. A cost tool that puts its thumb on the scale is
+worth nothing, so this one doesn't.
 
 Nothing is estimated from guesswork, no numbers are invented by a language
 model, and nothing leaves your machine except the GitHub API calls for the repo
@@ -22,6 +40,7 @@ you are auditing.
 ## Contents
 
 - [Why not just multiply minutes by a rate?](#why-not-just-multiply-minutes-by-a-rate)
+- [Using it with `ci-speed` and `ci-score`](#using-it-with-ci-speed-and-ci-score)
 - [Example: `facebook/react`](#example-facebookreact)
 - [Install](#install)
 - [Usage](#usage)
@@ -63,6 +82,46 @@ page and usage export already tell you exactly what you were charged, and for
 that question they are the source of truth — `ci-cost` samples run history and
 extrapolates, which is an estimate of a number you can look up. The part with
 no substitute is the cross-vendor replay and the guardrails above.
+
+---
+
+## Using it with `ci-speed` and `ci-score`
+
+`ci-cost` is built to sit alongside the other CI skills in this ecosystem, and
+it deliberately does **not** overlap them. Its skill description routes those
+requests away:
+
+| You want to know | Use |
+|---|---|
+| Is my CI healthy? What should I fix? | `ci-score` — posture and best-practice audit |
+| Why is my CI slow? How do I speed it up? | `ci-speed` — diagnosis and optimization |
+| What does my CI cost, and what would it cost elsewhere? | **`ci-cost`** |
+
+The three compose into a loop, and `ci-cost` is the only one that emits
+dollars — which is what makes the other two legible to whoever approves budget.
+
+**Before a speed pass — `ci-cost` tells you where to aim.** The comparison
+breaks spend down per runner class, and runner classes are not equally worth
+optimizing. macOS bills at $0.062/min against Linux's $0.006 — **10× more per
+minute**. On a repo where macOS is 30% of minutes but 80% of spend, one minute
+shaved off a macOS job is worth ten off a Linux one. Wall-clock time alone
+cannot tell you that; a value-ranked target list is a better input to
+`ci-speed` than a duration-ranked one.
+
+**After a speed pass — `ci-cost` tells you what it was worth.** Re-run it and
+the same deterministic arithmetic converts the minutes `ci-speed` removed into
+a monthly figure. "We cut build time 40%" is an engineering result; "that's
+$180/month" is the version that survives contact with a budget.
+
+```
+ci-score   →  finds what's wrong
+ci-cost    →  ranks it by money
+ci-speed   →  fixes the expensive things
+ci-cost    →  prices what the fix was worth
+```
+
+Nothing here is coupled: each skill runs standalone, and `ci-cost` needs no
+output from either of the others. The loop is a workflow, not a dependency.
 
 ---
 
@@ -305,11 +364,19 @@ Catalog **v0.2.0** currently prices 8 vendors: `github-actions`, `gitlab-ci`,
 
 ## What it does not do
 
+- **It is not a billing tool.** It approximates cost from sampled run history;
+  it does not read your invoice. For what you were actually charged, GitHub's
+  billing page and usage export are the source of truth.
 - **It does not tell you to migrate.** It reports the cost difference. Whether
   a saving justifies changing CI provider depends on things a tool can't see.
 - **It does not estimate migration effort.**
 - **It does not make your CI faster.** This is a spend audit, not a performance
-  or best-practice review.
+  or best-practice review — use `ci-speed` for the first and `ci-score` for the
+  second, and see [using it with them](#using-it-with-ci-speed-and-ci-score).
+- **It does not rank vendors on anything but modeled cost.** Speed, reliability,
+  support and coverage breadth are all outside the model, and any of them can
+  matter more than the dollar figure. A cheaper vendor here is cheaper, not
+  better.
 - **It does not cover enterprise or negotiated pricing** — only public,
   standard pay-as-you-go tiers, the only rates publicly knowable.
 - **It does not aggregate across repos.** One repository per audit.
