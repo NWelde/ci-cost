@@ -98,6 +98,16 @@ unversioned and updates by reinstall from `master`.
 
 ### Changed
 
+- **2026-08-06** — **CI badge temporarily removed from the README.** GitHub
+  Actions has been in a `major_outage` for the last hour; every run since
+  `76562cb` has died in `Set up job` with `Failed to resolve action download
+  info`, before a line of this repo executed. The badge therefore rendered red
+  on a public repository for a platform fault rather than a test failure. It
+  will be restored once a run completes normally — the suite itself passes on
+  Python 3.9 and 3.13 (588 tests), verified locally with `uv` and, for the test
+  matrix, in run `1e0301f` on GitHub's own runners before the outage took the
+  catalog job with it.
+
 - **2026-08-06** — **README rewritten to match the format of
   [`starslingdev/skills`](https://github.com/starslingdev/skills).** It had
   grown to 453 lines with a table of contents, horizontal rules, and 15 tables
