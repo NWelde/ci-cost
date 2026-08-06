@@ -1,5 +1,5 @@
 {
-  "catalog_version": "0.2.0",
+  "catalog_version": "0.3.0",
   "disclaimer": "Rates are a snapshot, not live. Verify against each vendor's current pricing page before acting on these numbers.",
   "vendors": {
     "github-actions": {
@@ -45,7 +45,17 @@
       "notes": {
         "windows-x64": "GitLab lists its Windows runner as Beta. Rate may change on GA.",
         "macos": "GitLab lists its macOS runners as Beta. Rate may change on GA."
-      }
+      },
+      "needs_verification": [
+        {
+          "runner_class": "windows-x64",
+          "issue": "GitLab lists its Windows runner as Beta; the rate may change on GA."
+        },
+        {
+          "runner_class": "macos",
+          "issue": "GitLab lists its macOS runners as Beta; the rate may change on GA."
+        }
+      ]
     },
     "starsling": {
       "pricing_model": "per_minute_by_runner_class",
@@ -156,7 +166,13 @@
       "notes": {
         "linux-x64-default": "Standard (non-Premium) runners were deprecated June 2026 and are only available to customers who already used them; all new users get Premium runners by default, so this catalog uses the Premium rate ($0.0016/min for 2 vCPU) rather than the now-legacy-only Standard rate ($0.0010/min).",
         "linux-arm64": "The page does not explicitly name a default/unsized arm64 tag the way it names 'ubicloud-standard-2' for x64. The 2 vCPU / 6GB tier is used as the arm64 default by symmetry with the x64 table's smallest tier, not because the page states a default tag name for arm64."
-      }
+      },
+      "needs_verification": [
+        {
+          "runner_class": "linux-arm64",
+          "issue": "The pricing page does not name a default/unsized arm64 tag the way it names 'ubicloud-standard-2' for x64. The 2 vCPU/6GB tier was chosen as the arm64 default by symmetry with the x64 table's smallest tier, not because the page states one."
+        }
+      ]
     },
     "depot": {
       "pricing_model": "per_minute_by_runner_class",
@@ -191,7 +207,21 @@
         "windows-x64": "The plan comparison table has a 'Windows Runners' row with no '\u00d7' marker on any plan (the site's pattern elsewhere is an explicit '\u00d7' for unavailable features, e.g. GPU enabled builds), suggesting Windows runners are offered, but the compute description text lists only 'Intel, Arm, and macOS runners' \u2014 omitting Windows \u2014 and no Windows runner label or rate appears in either table.",
         "windows-arm64": "No mention of a Windows ARM runner anywhere on the page \u2014 not in the feature list, the plan comparison table, or either compute pricing table.",
         "macos": "'macOS M2 Runners' is listed explicitly as a Developer-plan feature bullet and appears as a row in the plan comparison table, but the GitHub Actions Runners compute table only lists depot-ubuntu-24.04 (Linux x64) sizes \u2014 no macOS runner label or per-minute rate is shown."
-      }
+      },
+      "needs_verification": [
+        {
+          "runner_class": "linux-arm64",
+          "issue": "Mapped to null (unavailable), but the page's prose says GitHub Actions builds support 'Intel, Arm, and macOS runners'. Only the x64 size ladder is priced, so no Arm rate could be read. If Arm is in fact offered, this exclusion understates Depot's coverage."
+        },
+        {
+          "runner_class": "windows-x64",
+          "issue": "Mapped to null (unavailable), but the plan comparison table has a 'Windows Runners' row with no '\u00d7' marker, and the site marks unavailable features with an explicit '\u00d7'. No Windows rate appears anywhere, so it could not be priced. If Windows is in fact offered, this exclusion understates Depot's coverage."
+        },
+        {
+          "runner_class": "macos",
+          "issue": "Mapped to null (unavailable), but 'macOS M2 Runners' is listed as a Developer-plan feature bullet and appears in the plan comparison table. The compute table prices only Linux x64, so no macOS rate could be read. If macOS is in fact offered, this exclusion understates Depot's coverage."
+        }
+      ]
     },
     "blacksmith": {
       "pricing_model": "per_minute_by_runner_class",
@@ -236,7 +266,21 @@
         "windows-x64": "Blacksmith's own docs (docs.blacksmith.sh/blacksmith-runners/overview) label this tier 'Windows Server 2025 (Public Beta)' \u2014 the rate may change on GA.",
         "macos": "Blacksmith has no macOS tier smaller than 6 vCPU/24 GB; GitHub's default macos-latest runner is smaller (3-core/14GB), so this is the closest available tier, not a size-for-size match.",
         "macos-12-core": "Confirmed 2026-08-04 via manual slider walkthrough: 12 vCPU tier is $0.16/min, linearly consistent with the 6 vCPU rate at $0.0133/vCPU/min."
-      }
+      },
+      "needs_verification": [
+        {
+          "runner_class": "windows-x64",
+          "issue": "Blacksmith's own docs label this tier 'Windows Server 2025 (Public Beta)'; the rate may change on GA."
+        },
+        {
+          "runner_class": "windows-x64-4-core",
+          "issue": "Sized Windows x64 rates are still Public Beta per Blacksmith's own docs; they may change on GA."
+        },
+        {
+          "runner_class": "macos",
+          "issue": "Blacksmith has no macOS tier smaller than 6 vCPU/24GB, while GitHub's default macos-latest is 3-core/14GB. This is the closest available tier, not a size-for-size match, so the comparison is not like-for-like on machine size."
+        }
+      ]
     },
     "runs-on": {
       "pricing_model": "self_hosted_compute_estimate",

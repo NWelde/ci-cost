@@ -59,7 +59,7 @@ def write_json(path, data):
 def test_load_pricing_catalog_happy_path_loads_real_catalog():
     catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
 
-    assert catalog["catalog_version"] == "0.2.0"
+    assert catalog["catalog_version"] == "0.3.0"
     assert "vendors" in catalog
     assert "github-actions" in catalog["vendors"]
 
@@ -706,3 +706,101 @@ class TestRateTableForRepoVisibility:
             if vendor.get("standard_runners_free_for_public_repos")
         }
         assert claiming == {"github-actions"}
+
+
+# ---------------------------------------------------------------------------
+# needs_verification — uncertainty carried from the vendor draft
+# ---------------------------------------------------------------------------
+
+class TestNeedsVerification:
+    def _vendor(self, items):
+        vendor = build_vendor()
+        vendor["needs_verification"] = items
+        return vendor
+
+    def test_absent_means_nothing_was_flagged(self):
+        vendor = build_vendor()
+        lpc.validate_vendor_entry("acme", vendor, "p.json")
+        assert lpc.vendor_needs_verification(vendor) == []
+        assert lpc.vendor_has_uncertain_rates(vendor) is False
+
+    def test_empty_list_is_not_uncertain(self):
+        vendor = self._vendor([])
+        lpc.validate_vendor_entry("acme", vendor, "p.json")
+        assert lpc.vendor_has_uncertain_rates(vendor) is False
+
+    def test_a_flagged_class_marks_the_vendor_uncertain(self):
+        vendor = self._vendor([{"runner_class": "macos", "issue": "Beta; rate may change."}])
+        lpc.validate_vendor_entry("acme", vendor, "p.json")
+        assert lpc.vendor_has_uncertain_rates(vendor) is True
+
+    # null is how a concern about the vendor as a whole is recorded.
+    def test_null_runner_class_is_allowed(self):
+        vendor = self._vendor([{"runner_class": None, "issue": "Whole page was cached."}])
+        lpc.validate_vendor_entry("acme", vendor, "p.json")
+        assert lpc.vendor_has_uncertain_rates(vendor) is True
+
+    def test_not_a_list_is_rejected(self):
+        with pytest.raises(lpc.PricingCatalogError, match="needs_verification"):
+            lpc.validate_vendor_entry("acme", self._vendor({"macos": "x"}), "p.json")
+
+    def test_item_must_be_an_object(self):
+        with pytest.raises(lpc.PricingCatalogError, match="needs_verification"):
+            lpc.validate_vendor_entry("acme", self._vendor(["just a string"]), "p.json")
+
+    @pytest.mark.parametrize("field", ["runner_class", "issue"])
+    def test_item_missing_a_field_is_rejected(self, field):
+        item = {"runner_class": "macos", "issue": "Beta."}
+        del item[field]
+        with pytest.raises(lpc.PricingCatalogError, match=field):
+            lpc.validate_vendor_entry("acme", self._vendor([item]), "p.json")
+
+    @pytest.mark.parametrize("bad", ["", "   ", None, 42])
+    def test_issue_must_be_a_non_empty_string(self, bad):
+        item = {"runner_class": "macos", "issue": bad}
+        with pytest.raises(lpc.PricingCatalogError, match="issue"):
+            lpc.validate_vendor_entry("acme", self._vendor([item]), "p.json")
+
+    @pytest.mark.parametrize("bad", ["", "   ", 42])
+    def test_runner_class_must_be_a_non_empty_string_or_null(self, bad):
+        item = {"runner_class": bad, "issue": "Beta."}
+        with pytest.raises(lpc.PricingCatalogError, match="runner_class"):
+            lpc.validate_vendor_entry("acme", self._vendor([item]), "p.json")
+
+
+class TestRealCatalogUncertainty:
+    def test_beta_tiers_are_flagged(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        flagged = {
+            (name, item["runner_class"])
+            for name, v in catalog["vendors"].items()
+            for item in lpc.vendor_needs_verification(v)
+        }
+        assert ("gitlab-ci", "macos") in flagged
+        assert ("blacksmith", "windows-x64") in flagged
+
+    # The direction that is easy to miss: an uncertain `null` equivalent
+    # excludes minutes the vendor may actually be able to run, understating
+    # its coverage rather than its price.
+    def test_uncertain_exclusions_are_flagged_on_depot(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        depot = catalog["vendors"]["depot"]
+        flagged = {item["runner_class"] for item in lpc.vendor_needs_verification(depot)}
+        unavailable = lpc.get_unavailable_runner_classes(catalog, "depot")
+
+        assert {"linux-arm64", "windows-x64", "macos"} <= flagged
+        assert {"linux-arm64", "windows-x64", "macos"} <= unavailable
+
+    def test_a_vendor_with_no_flagged_claims_is_not_uncertain(self):
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        assert lpc.vendor_has_uncertain_rates(catalog["vendors"]["github-actions"]) is False
+
+    # Every flagged runner class must be one classify_runner_labels can
+    # produce, or the flag can never be matched to a line item.
+    def test_flagged_classes_use_the_real_vocabulary(self):
+        import pull_github_data as pgd
+        catalog = lpc.load_pricing_catalog(REAL_CATALOG_PATH)
+        for name, v in catalog["vendors"].items():
+            for item in lpc.vendor_needs_verification(v):
+                if item["runner_class"] is not None:
+                    assert pgd.is_known_runner_class(item["runner_class"]), (name, item)

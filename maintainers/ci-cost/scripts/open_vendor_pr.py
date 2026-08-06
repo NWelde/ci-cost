@@ -66,7 +66,17 @@ def merge_draft_into_catalog(catalog, draft, replace=False):
 
     merged = dict(catalog)
     merged["vendors"] = dict(vendors)
-    merged["vendors"][vendor] = draft["proposed_entry"]
+    entry = dict(draft["proposed_entry"])
+
+    # The draft's uncertainty travels with the entry. Dropping it here — which
+    # is what used to happen — meant the validator could enforce that every
+    # medium/low-confidence claim was named in needs_verification, and then
+    # none of that reached an audit: the catalog could not tell a rate read
+    # off a published table from one inferred by symmetry.
+    if draft.get("needs_verification"):
+        entry["needs_verification"] = draft["needs_verification"]
+
+    merged["vendors"][vendor] = entry
     return merged
 
 
