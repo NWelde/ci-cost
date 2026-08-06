@@ -13,6 +13,26 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-08-05** — **`--max-runs` is now auto-sized to the repo's own recent
+  activity instead of a fixed default, and the skill always tells the user
+  what value it used.** `pull_github_data.py` gained `estimate_max_runs`,
+  which samples one page of the repo's most recent runs (no `since` filter),
+  measures a real runs/day rate from it, and projects that rate across
+  `--window-days` with a safety margin, clamped to `[MAX_RUNS_FLOOR=200,
+  MAX_RUNS_CEILING=2000]`. `--max-runs` now defaults to this estimate rather
+  than a flat `200`; passing `--max-runs N` explicitly still overrides it.
+  `UsageProfile`/the JSON output gained `max_runs_used`, `max_runs_auto`,
+  `estimated_runs_per_day`, and `window_possibly_truncated` (true when the
+  sample actually hit the cap, meaning the requested window may not be fully
+  covered). SKILL.md's Phase 1 no longer asks the user to pick a cap up
+  front — it runs sampling with the auto-estimate, then always reports back
+  what cap was used and why, explains what "max runs" means the first time,
+  and — when the cap was hit even after auto-sizing — tells the user this is
+  a known limitation of how much history can be pulled quickly and that a
+  future version aims to sample more efficiently, rather than silently
+  under-counting a busier-than-estimated repo. This supersedes the prior
+  approach below of asking the user to set the cap manually before every run.
+
 - **2026-08-05** — **`ci-cost` SKILL.md's Phase 1 now asks about the
   `--max-runs` cap in the same breath as the window-days question, instead
   of only mentioning it as an after-the-fact report caveat.** `--max-runs`
