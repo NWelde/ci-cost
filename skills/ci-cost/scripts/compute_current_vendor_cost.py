@@ -145,6 +145,17 @@ def render_cost_report(
         "verify against the vendor's current pricing page before acting on these numbers.",
         "",
     ]
+    if not any(item["monthly_minutes"] > 0 for item in line_items):
+        lines.append(
+            "**No measured usage.** This audit found no billable runner minutes for "
+            "this repository in the sampled window — there were no workflow runs, or "
+            "none that consumed billable time. The figures below are what the rate "
+            "tables produce for zero usage, not a measurement of this repository's "
+            "CI spend. Check that the repository runs GitHub Actions and that the "
+            "window is wide enough to contain some of its runs."
+        )
+        lines.append("")
+
     if usage_profile.get("low_confidence"):
         lines.append(
             "**Low confidence:** this usage profile is based on limited observed "
