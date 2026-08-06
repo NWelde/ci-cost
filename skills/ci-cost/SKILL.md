@@ -79,7 +79,7 @@ path relative to cwd points into their project, not into the skill.
         offering **only** the classes `is_known_runner_class` accepts (e.g.
         `linux-x64-16-core`, `windows-arm64`, `macos-4-core`) — never offer
         `self-hosted` as an option to resolve into. Write `{label:
-        runner_class}` into `references/runner-label-aliases.json`.
+        runner_class}` into `.ci-cost/runner-label-aliases.json`.
      2. **Is this label a runner already provided by a vendor in the pricing
         catalog** (list the vendors under `vendors` in
         `$SKILL_DIR/references/pricing-catalog.json`) **rather than GitHub's
@@ -90,7 +90,7 @@ path relative to cwd points into their project, not into the skill.
         GitHub-hosted price; it tells `ci-cost` the usage already belongs to
         that vendor, so it gets excluded and disclosed rather than priced
         against the vendor being audited (see Phase 4).
-   - Either way, write into `references/runner-label-aliases.json` (create it
+   - Either way, write into `.ci-cost/runner-label-aliases.json` (create it
      if absent, merge into it if present — never overwrite other entries),
      then re-run `pull_github_data.py`. The script reads this file
      automatically via its `--label-aliases` default and resolves the label
@@ -101,9 +101,13 @@ path relative to cwd points into their project, not into the skill.
      or catalog vendor, stop as before: say the label needs adding to the
      catalog, and don't write an alias for it.
 
-   `references/runner-label-aliases.json` is gitignored — it's a fact about
-   whichever repo is being audited's CI naming conventions, not about
-   `ci-cost`'s own vendor pricing, so it never gets committed here.
+   The path is relative to the working directory, so this lands in a
+   `.ci-cost/` directory inside **the repo being audited** — it records what
+   that repo calls its runners, so it belongs there rather than in the
+   installed skill. Nothing gitignores it for them, so say plainly that you
+   created it and that they may want to commit it (their next audit reuses
+   it) or add `.ci-cost/` to their `.gitignore`. Do not edit their
+   `.gitignore` yourself.
 
    **Always ask the user how much run history to sample before running this
    command — every time, not just when it's ambiguous.** Suggest 30 days as
@@ -183,6 +187,7 @@ path relative to cwd points into their project, not into the skill.
    | `could_not_price` | vendors that could not be priced, each with a `reason` |
    | `vendor_attributed_usage` | classes a human confirmed already run on a *different*, known vendor — excluded from every vendor's total, not just one |
    | `usage.low_confidence` | the sample was too short to extrapolate reliably |
+   | `usage.no_measured_usage` | **true = nothing was measured at all** — see below |
 
    `vendors` is sorted by total, and **that ordering is not a ranking** — the
    payload's own `ordering_note` says so.
@@ -206,6 +211,19 @@ path relative to cwd points into their project, not into the skill.
    whose full cost is known*, with the difference in dollars per month. If
    nothing is cheaper, say so plainly — a report that finds no saving is a
    result, not a failure.
+
+   **If `usage.no_measured_usage` is true, stop and say that instead.** There
+   is no audit to write: the sample found no billable runner minutes, so every
+   figure in the payload is what the rate tables produce for zero usage rather
+   than a measurement of anything. Do not present the vendor table as a
+   comparison — a reader seeing rows of `$0.00` (and one vendor's fixed
+   monthly fee as the only non-zero number, since that is charged regardless
+   of usage) will read it as a working audit of a very cheap repo. Say the
+   window contained no runs, give `usage.sampled_run_count`, and suggest the
+   two things that actually cause it: the repo may not use GitHub Actions, or
+   the window may be too narrow to contain any of its runs. Offer to re-run
+   wider. This is distinct from `low_confidence`, which means there *was*
+   usage but too little history to extrapolate from confidently.
 
    **If `usage.repo_visibility` is `"public"`, say so at the top.** GitHub does
    not charge for standard hosted runners on public repositories, so the
@@ -289,6 +307,9 @@ The scannable rule list; each is detailed in the phase named in parentheses.
 - **Report a public repo's $0 without saying it is a public repo.** A table of
   zeroes with no explanation reads as a broken audit rather than a free one
   (phase 4).
+- **Present a comparison when `no_measured_usage` is true.** Nothing was
+  measured, so there is nothing to compare; report the empty sample and why
+  it happens instead (phase 4).
 - **Prescribe.** Report the cost difference; never tell anyone to migrate and
   never frame a vendor as a recommendation. Whether an $8/month saving justifies
   changing CI provider depends on things you cannot see (phase 4).
@@ -303,7 +324,7 @@ The scannable rule list; each is detailed in the phase named in parentheses.
   `add-vendor` skill and a reviewed pull request, never from an audit run.
 - **Write a runner-label alias without the user explicitly confirming it, or
   offer `self-hosted` as a resolvable option.** An unconfirmed guess written
-  to `references/runner-label-aliases.json` misprices every future audit of
+  to `.ci-cost/runner-label-aliases.json` misprices every future audit of
   that repo silently, since the script trusts the file (phase 1).
 - **Write a `vendor:<id>` alias for an id not present in the pricing
   catalog's `vendors`, or guess which kind of question (GitHub-hosted naming
