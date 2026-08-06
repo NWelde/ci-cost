@@ -13,6 +13,32 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-08-06** — **CI runs on GitHub Actions, on every push and pull
+  request.** Until now the 500-odd tests only ever ran when someone
+  remembered to run them, on whatever Python happened to be installed —
+  including the merge of PR #17, which landed green only because it was
+  checked by hand first. `.github/workflows/tests.yml` adds two jobs.
+
+  The first runs the suite on **Python 3.9 and 3.13**. The README has always
+  advertised 3.9+, and nothing had ever verified that claim: every local run
+  was 3.12, and no 3.9 interpreter is installed on the development machine,
+  so CI is the only place the floor can actually be tested. Both ends of the
+  range are covered rather than a middle version, since testing the middle
+  would let either end break unnoticed.
+
+  The second validates the **pricing catalog** and every pending vendor
+  draft, as its own job rather than a step inside the test run. Catalog PRs
+  are the single case where this repo merges routinely (the standing
+  exception to the never-merge rule), and a malformed vendor entry is
+  precisely the failure that reaches a user as a confident wrong number
+  instead of an error — so it gets its own red X rather than being buried in
+  a test summary.
+
+  Deliberately not added: a lint or format job (there is no lint step and no
+  dependency to pin — the skill is stdlib-only, pytest is the sole dev
+  dependency), and any special handling for `catalog/add-*` branches, which
+  the push/PR triggers already cover.
+
 - **2026-08-05** — **`--max-runs` is now auto-sized to the repo's own recent
   activity instead of a fixed default, and the skill always tells the user
   what value it used.** `pull_github_data.py` gained `estimate_max_runs`,
