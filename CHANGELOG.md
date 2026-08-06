@@ -85,6 +85,15 @@ unversioned and updates by reinstall from `master`.
   better. Stating that matters more than usual for a tool whose whole claim is
   that it has no preferred answer.
 
+- **2026-08-06** — **CI runs on master are no longer cancelled by the next
+  push.** The concurrency group used `cancel-in-progress: true` for every ref,
+  which is right for a branch under active work and wrong for master: pushing a
+  follow-up commit killed the in-flight run for the one before it, leaving a
+  published commit with no verdict — observed immediately, when `55c198f` was
+  cancelled mid-run by the next push. Cancellation is now conditional on the
+  ref not being master, so every commit that lands gets a result while branch
+  pushes still supersede each other.
+
 - **2026-08-06** — **CI no longer runs twice per commit on an open pull
   request.** `on: [push, pull_request]` fired both events for every branch
   push, running the full 3.9/3.13 matrix plus the catalog job twice for
