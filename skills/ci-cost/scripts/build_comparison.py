@@ -13,9 +13,10 @@ true — totals, exclusions, coverage flags, failures — and makes no claim
 about which vendor anyone should prefer.
 
 Vendors are ordered cheapest-first for stable output. That ordering is NOT a
-recommendation: a vendor that cannot run part of the workload has a smaller
-total and will sort high. `is_like_for_like` is what distinguishes them, and
-any consumer that ranks on `total_monthly_cost` alone will mislead.
+recommendation, because two different things make a total smaller than the
+vendor really is: it cannot run part of the workload (`is_like_for_like`), or
+it charges a fixed fee this catalog cannot state (`has_unmodeled_fees`). Any
+consumer that ranks on `total_monthly_cost` without reading both will mislead.
 """
 
 import argparse
@@ -62,7 +63,7 @@ def price_excluded_minutes_on_current_vendor(excluded_line_items, current_vendor
     return total
 
 
-def build_vendor_record(result, current_vendor_result, current_vendor):
+def build_vendor_record(result, current_vendor_result, current_vendor, vendor_entry=None):
     excluded = [
         {"runner_class": item["runner_class"], "monthly_minutes": item["monthly_minutes"]}
         for item in result.excluded_line_items
@@ -73,12 +74,28 @@ def build_vendor_record(result, current_vendor_result, current_vendor):
         "pricing_model": result.pricing_model,
         "plan_tier": result.plan_tier,
         "snapshot_date": result.snapshot_date,
+        "usage_monthly_cost": result.usage_monthly_cost,
+        "base_monthly_cost": result.base_monthly_cost,
         "total_monthly_cost": result.total_monthly_cost,
+        "has_unmodeled_fees": result.has_unmodeled_fees,
         "is_like_for_like": result.is_like_for_like,
         "line_items": result.line_items,
         "excluded_line_items": excluded,
         "excluded_monthly_minutes": result.excluded_monthly_minutes,
     }
+    if result.base_cost_note:
+        record["base_cost_note"] = result.base_cost_note
+    # The catalog's per-runner-class notes are where a rate's caveats live —
+    # a beta tier whose price may move, a class matched to the nearest
+    # available size rather than an exact one. Dropping them here left every
+    # such caveat sitting in the catalog with nothing downstream able to
+    # report it.
+    if vendor_entry and vendor_entry.get("notes"):
+        record["notes"] = vendor_entry["notes"]
+    # An account-level minute allowance can't be attributed to one repo (see
+    # the catalog note), so it is disclosed rather than subtracted.
+    if vendor_entry and vendor_entry.get("included_minutes_note"):
+        record["included_minutes_note"] = vendor_entry["included_minutes_note"]
     if excluded:
         record["excluded_cost_on_current_vendor"] = price_excluded_minutes_on_current_vendor(
             result.excluded_line_items, current_vendor_result
@@ -146,7 +163,9 @@ def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VEND
 
     current_result = priced[current_vendor]
     records = [
-        build_vendor_record(result, current_result, current_vendor)
+        build_vendor_record(
+            result, current_result, current_vendor, vendor_entry=catalog["vendors"][result.vendor]
+        )
         for result in priced.values()
     ]
     records.sort(key=lambda r: (r["total_monthly_cost"], r["vendor"]))
@@ -163,14 +182,17 @@ def build_comparison(usage_profile, catalog, current_vendor=DEFAULT_CURRENT_VEND
             "low_confidence": bool(usage_profile.get("low_confidence")),
             "sampled_days": usage_profile.get("sampled_days"),
             "sampled_job_count": usage_profile.get("sampled_job_count"),
+            "repo_visibility": usage_profile.get("repo_visibility"),
         },
         "vendors": records,
         "vendor_attributed_usage": vendor_attributed_usage,
         "could_not_price": could_not_price,
         "ordering_note": (
             "vendors are ordered by total_monthly_cost for stable output, which is not a "
-            "ranking. A vendor that cannot run part of the workload has a smaller total and "
-            "will sort high — read is_like_for_like before comparing any two totals."
+            "ranking. Two kinds of vendor sort high on a total that understates them: one "
+            "that cannot run part of the workload (is_like_for_like false), and one with a "
+            "fixed fee this catalog cannot price (has_unmodeled_fees true, base_monthly_cost "
+            "null). Read both flags before comparing any two totals."
         ),
     }
 
