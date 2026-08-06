@@ -42,24 +42,50 @@ class UnsupportedPricingModelError(RuntimeError):
 
 
 class VendorCostResult:
-    """One vendor's modeled cost, plus what it could not run.
+    """One vendor's modeled cost, plus what it could not run or price.
 
     excluded_line_items is not a footnote. A vendor that can't run part of
     the workload looks cheap for the wrong reason, so the total and the
     exclusions have to travel together and be reported together.
+
+    has_unmodeled_fees is the same hazard from the other direction: a vendor
+    with a real fixed fee this catalog can't state also looks cheap for a
+    reason the total doesn't show. Both flags have to be read before any
+    vendor here is called cheaper than another.
     """
 
-    def __init__(self, vendor, pricing_model, line_items, excluded_line_items, plan_tier, snapshot_date):
+    def __init__(
+        self, vendor, pricing_model, line_items, excluded_line_items, plan_tier, snapshot_date,
+        base_monthly_cost=0, base_cost_note=None,
+    ):
         self.vendor = vendor
         self.pricing_model = pricing_model
         self.line_items = line_items
         self.excluded_line_items = excluded_line_items
         self.plan_tier = plan_tier
         self.snapshot_date = snapshot_date
+        self.base_monthly_cost = base_monthly_cost
+        self.base_cost_note = base_cost_note
+
+    @property
+    def usage_monthly_cost(self):
+        """What the measured minutes cost, before any fixed fee."""
+        return sum(item["monthly_cost"] for item in self.line_items)
 
     @property
     def total_monthly_cost(self):
-        return sum(item["monthly_cost"] for item in self.line_items)
+        """What the vendor costs per month: usage plus its fixed fee.
+
+        A vendor whose fee can't be priced (has_unmodeled_fees) contributes
+        nothing here, so its total is the usage leg alone — a floor, not a
+        figure. Sorting on this field is therefore still not a ranking, for
+        the same reason is_like_for_like exists.
+        """
+        return self.usage_monthly_cost + (self.base_monthly_cost or 0)
+
+    @property
+    def has_unmodeled_fees(self):
+        return self.base_monthly_cost is None
 
     @property
     def excluded_monthly_minutes(self):
@@ -110,20 +136,27 @@ def split_usage_by_vendor_availability(usage_profile, vendor_entry, rate_table, 
 
 
 def replay_per_minute_by_runner_class(usage_profile, vendor_entry, vendor):
+    # Availability is split on the catalog's own rate table: whether a class
+    # is free on this repo has no bearing on whether the vendor offers it.
     rate_table = vendor_entry["rates"]
     priced, excluded_line_items = split_usage_by_vendor_availability(
         usage_profile, vendor_entry, rate_table, vendor
     )
+    rate_table, free_classes = lpc.rate_table_for_repo_visibility(
+        vendor_entry, rate_table, usage_profile.get("repo_visibility")
+    )
 
-    line_items = [
-        {
+    line_items = []
+    for runner_class, minutes in sorted(priced.items()):
+        item = {
             "runner_class": runner_class,
             "monthly_minutes": minutes,
             "rate_per_minute": rate_table[runner_class],
             "monthly_cost": minutes * rate_table[runner_class],
         }
-        for runner_class, minutes in sorted(priced.items())
-    ]
+        if runner_class in free_classes:
+            item["free_on_public_repo"] = True
+        line_items.append(item)
     return line_items, excluded_line_items
 
 
@@ -176,6 +209,8 @@ def replay_usage_for_vendor(usage_profile, catalog, vendor):
         excluded_line_items=excluded_line_items,
         plan_tier=vendor_entry["plan_tier"],
         snapshot_date=vendor_entry["snapshot_date"],
+        base_monthly_cost=lpc.vendor_base_monthly_cost(vendor_entry),
+        base_cost_note=vendor_entry.get("base_cost_note"),
     )
 
 
@@ -183,8 +218,10 @@ def replay_usage_for_all_vendors(usage_profile, catalog, vendors=None):
     """Price the usage profile against every vendor in the catalog.
 
     Returns results sorted cheapest first. Vendors that cannot run the whole
-    workload sort among the rest on their partial total, so callers must read
-    is_like_for_like before presenting any of these as a comparison.
+    workload, and vendors whose fixed fee could not be priced, both sort among
+    the rest on a total that understates them, so callers must read
+    is_like_for_like and has_unmodeled_fees before presenting any of these as
+    a comparison.
     """
     if vendors is None:
         vendors = sorted(catalog["vendors"])
