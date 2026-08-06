@@ -9,14 +9,23 @@ v2features.md
 
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# Agent working directories (worktrees, local settings).
+.claude/
 
 maintainers/ci-cost/references/pricing-data.md
 
 # Audit output. Names whichever repo was audited and its usage volume —
-# that belongs to whoever ran the audit, not in this repo's history.
+# that belongs to whoever ran the audit, not in this repo's history. The two
+# JSON files are the intermediate stages of the same audit and belong to it
+# just as much as the finished report does.
 ci-cost-report.md
+usage-profile.json
+comparison.json
 
-# Human-confirmed custom-label -> known-runner-class overrides. A fact about
-# whichever repo is being audited's CI naming conventions, not about
-# ci-cost's own vendor pricing — same reasoning as feature-list.json.
-references/runner-label-aliases.json
+# Per-audited-repo tool state: human-confirmed custom-label -> known-runner-class
+# overrides. A fact about whichever repo is being audited's CI naming
+# conventions, not about ci-cost's own vendor pricing — same reasoning as
+# feature-list.json.
+.ci-cost/
