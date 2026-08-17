@@ -347,6 +347,42 @@
         "windows-arm64": "The pricing page's arch filter has exactly four tabs \u2014 x64 (intel/amd), arm64, windows, gpu \u2014 with no separate Windows-ARM option, and the Windows tab's own instance list (m8i/c8i family) is x64-only. No Windows ARM offering exists anywhere on the page.",
         "macos": "RunsOn's runner architecture filter lists only x64 (intel/amd), arm64, windows, and gpu \u2014 no macOS option appears anywhere on the pricing page."
       }
+    },
+    "namespace": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Developer (pay as you go, non-negotiated)",
+      "source_url": "https://namespace.so/pricing",
+      "snapshot_date": "2026-08-04",
+      "rates": {
+        "linux-x64-default": 0.003,
+        "linux-x64-2-core": 0.006,
+        "linux-x64-4-core": 0.012,
+        "linux-x64-8-core": 0.024,
+        "linux-x64-16-core": 0.048,
+        "linux-x64-32-core": 0.192,
+        "windows-x64": 0.075,
+        "windows-x64-6-core": 0.09,
+        "windows-x64-8-core": 0.135,
+        "windows-x64-12-core": 0.18,
+        "macos": 0.027,
+        "macos-12-core": 0.054
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "Managed GitHub Runners, Linux, 1 vCPU / 2 GB shape",
+        "linux-x64-2-core": "Managed GitHub Runners, Linux, 2 vCPU / 4 GB shape",
+        "linux-x64-4-core": "Managed GitHub Runners, Linux, 4 vCPU / 8 GB shape",
+        "linux-x64-8-core": "Managed GitHub Runners, Linux, 8 vCPU / 16 GB shape",
+        "linux-x64-16-core": "Managed GitHub Runners, Linux, 16 vCPU / 32 GB shape",
+        "linux-x64-32-core": "Managed GitHub Runners, Linux, 32 vCPU / 128 GB shape",
+        "windows-x64": "Managed GitHub Runners, Windows, 4 vCPU / 7 GB shape",
+        "windows-x64-6-core": "Managed GitHub Runners, Windows, 6 vCPU / 14 GB shape",
+        "windows-x64-8-core": "Managed GitHub Runners, Windows, 8 vCPU / 14 GB shape",
+        "windows-x64-12-core": "Managed GitHub Runners, Windows, 12 vCPU / 28 GB shape",
+        "macos": "Managed GitHub Runners, macOS, 6 vCPU / 14 GB shape",
+        "macos-12-core": "Managed GitHub Runners, macOS, 12 vCPU / 28 GB shape",
+        "linux-arm64": null,
+        "windows-arm64": null
+      }
     }
   }
 }
