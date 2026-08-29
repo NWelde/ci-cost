@@ -302,4 +302,47 @@ describe("createResolvers", () => {
       resolvers.Query.estimate(null, { repo: "acme/widgets", windowDays: 30 }),
     ).rejects.toMatchObject({ extensions: { code: "GITHUB_NOT_FOUND" } });
   });
+
+  it("Query.estimate caches the sampled profile, so two concurrent requests for the same repo/window produce one sample", async () => {
+    const profile = usageProfile();
+    let resolveSample!: (value: typeof profile) => void;
+    const sampleUsage = vi.fn(() => new Promise<typeof profile>((resolve) => (resolveSample = resolve)));
+    const resolvers = createResolvers({
+      token: "t",
+      loadCatalog: vi.fn(() => ({
+        catalog_version: "1",
+        disclaimer: "d",
+        vendors: { "github-actions": vendorEntry() },
+      })),
+      sampleUsage,
+      buildComparisonFn: vi.fn().mockReturnValue({ catalog_version: "1", catalog_disclaimer: "d", vendors: [vendorResult()] }),
+    });
+
+    const callA = resolvers.Query.estimate(null, { repo: "acme/widgets", windowDays: 30 });
+    const callB = resolvers.Query.estimate(null, { repo: "acme/widgets", windowDays: 30 });
+    resolveSample(profile);
+    await Promise.all([callA, callB]);
+
+    expect(sampleUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("Query.estimate samples again for a different windowDays on the same repo (cache key includes the window)", async () => {
+    const profile = usageProfile();
+    const sampleUsage = vi.fn().mockResolvedValue(profile);
+    const resolvers = createResolvers({
+      token: "t",
+      loadCatalog: vi.fn(() => ({
+        catalog_version: "1",
+        disclaimer: "d",
+        vendors: { "github-actions": vendorEntry() },
+      })),
+      sampleUsage,
+      buildComparisonFn: vi.fn().mockReturnValue({ catalog_version: "1", catalog_disclaimer: "d", vendors: [vendorResult()] }),
+    });
+
+    await resolvers.Query.estimate(null, { repo: "acme/widgets", windowDays: 30 });
+    await resolvers.Query.estimate(null, { repo: "acme/widgets", windowDays: 7 });
+
+    expect(sampleUsage).toHaveBeenCalledTimes(2);
+  });
 });

@@ -16,6 +16,7 @@ import {
   sampleCiUsageFromGitHub as sampleUsageDefault,
   splitOwnerAndRepo,
 } from "./sampler.js";
+import { TtlLruCache } from "./cache.js";
 
 export function validateWindowDays(windowDays: number): number {
   if (!Number.isFinite(windowDays) || windowDays < 1 || windowDays > 90) {
@@ -161,11 +162,19 @@ export function mapErrorToGraphQLError(err: unknown): GraphQLError {
   });
 }
 
+// 15-minute TTL, 200 entries: sized per plan/02-github-sampler.md. Caches
+// only the sampled profile, not the priced comparison — pricing a cached
+// profile against a catalog is microseconds, so a catalog change takes
+// effect immediately instead of waiting out a TTL.
+const PROFILE_CACHE_TTL_MS = 15 * 60 * 1000;
+const PROFILE_CACHE_MAX_ENTRIES = 200;
+
 export interface ResolverDependencies {
   token: string;
   loadCatalog?: () => PricingCatalog;
   sampleUsage?: typeof sampleUsageDefault;
   buildComparisonFn?: typeof buildComparisonDefault;
+  profileCache?: TtlLruCache<UsageProfile>;
 }
 
 export function createResolvers({
@@ -173,6 +182,14 @@ export function createResolvers({
   loadCatalog = loadCatalogDefault,
   sampleUsage = sampleUsageDefault,
   buildComparisonFn = buildComparisonDefault,
+  // A fresh cache per createResolvers call: in production this is called
+  // once at boot, so it behaves as one process-lifetime cache; in tests each
+  // call gets its own instance, so one test's cached profile can never leak
+  // into another test that happens to reuse the same owner/repo key.
+  profileCache = new TtlLruCache<UsageProfile>({
+    ttlMs: PROFILE_CACHE_TTL_MS,
+    maxEntries: PROFILE_CACHE_MAX_ENTRIES,
+  }),
 }: ResolverDependencies) {
   return {
     Query: {
@@ -192,7 +209,9 @@ export function createResolvers({
         try {
           const windowDays = validateWindowDays(args.windowDays ?? 30);
           const { owner, repo } = splitOwnerAndRepo(args.repo);
-          const profile = await sampleUsage(owner, repo, token, { windowDays });
+          const profile = await profileCache.wrap(`${owner}/${repo}@${windowDays}`, () =>
+            sampleUsage(owner, repo, token, { windowDays }),
+          );
           if (profile.sampled_run_count === 0) {
             throw new GraphQLError(`No Actions runs in the last ${windowDays} days. Nothing to price.`, {
               extensions: { code: "NO_RUNS" },
