@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ci-cost-web
+  labels:
+    app: ci-cost-web
+spec:
+  type: ClusterIP
+  selector:
+    app: ci-cost-web
+  ports:
+    - port: 80
+      targetPort: 4000
+      protocol: TCP

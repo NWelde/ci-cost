@@ -1,0 +1,13 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ci-cost-web
+  annotations:
+    networking.gke.io/managed-certificates: ci-cost-web-cert
+    kubernetes.io/ingress.class: gce
+spec:
+  defaultBackend:
+    service:
+      name: ci-cost-web
+      port:
+        number: 80
