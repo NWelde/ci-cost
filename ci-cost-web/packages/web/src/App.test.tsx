@@ -208,7 +208,7 @@ describe("App — footer", () => {
         "Rates are a versioned snapshot, not a live quote. Verify current pricing before acting.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/catalog v2026\.07\.1/)).toBeInTheDocument();
+    expect(screen.getAllByText(/catalog v2026\.07\.1/)).toHaveLength(2);
   });
 });
 

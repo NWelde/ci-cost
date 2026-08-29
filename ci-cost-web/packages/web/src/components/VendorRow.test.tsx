@@ -61,7 +61,7 @@ import {
 } from "../test/fixtures.js";
 
 describe("VendorRow — always-visible facts", () => {
-  it("renders the vendor name, total cost, a confidence bar, and the meta line", () => {
+  it("renders the vendor name, formatted total, snapshot metadata, and interaction strip", () => {
     const vendor = makeVendorEstimate({
       vendor: "github-actions",
       totalMonthlyCost: 65.34,
@@ -72,9 +72,9 @@ describe("VendorRow — always-visible facts", () => {
 
     expect(screen.getByText(/github-actions/)).toBeInTheDocument();
     expect(screen.getByText(/65\.34/)).toBeInTheDocument();
-    expect(screen.getByTestId("confidence-bar")).toBeInTheDocument();
     expect(screen.getByText(/per_minute_by_runner_class/)).toBeInTheDocument();
     expect(screen.getByText(/2026-07-01/)).toBeInTheDocument();
+    expect(document.querySelector(".vendor-row-strip")).not.toBeNull();
   });
 });
 
@@ -102,11 +102,11 @@ describe("VendorRow — conditional caveats", () => {
       excludedText.closest('[class*="excluded"], [data-variant*="excluded"]'),
     ).not.toBeNull();
 
-    const feeText = screen.getByText(/has a fixed fee not priced here/);
+    const feeText = screen.getByText("FLOOR, NOT A TOTAL");
     expect(feeText).toBeInTheDocument();
     expect(feeText.closest('[class*="verify"], [data-variant*="verify"]')).not.toBeNull();
 
-    const verifyText = screen.getByText(/unverified/);
+    const verifyText = screen.getByText("UNVERIFIED");
     expect(verifyText).toBeInTheDocument();
     expect(verifyText.closest('[class*="verify"], [data-variant*="verify"]')).not.toBeNull();
   });

@@ -6,27 +6,31 @@ export interface ConfidenceBarProps {
   extrapolationFactor: number;
   truncated: boolean;
   lowConfidence: boolean;
+  prominent?: boolean;
 }
 
 export function ConfidenceBar({
   extrapolationFactor,
   truncated,
   lowConfidence,
+  prominent = false,
 }: ConfidenceBarProps) {
-  const solidPercent = 100 / extrapolationFactor;
+  const safeFactor = Math.max(extrapolationFactor, 1);
+  const solidPercent = 100 / safeFactor;
   const hatchedPercent = 100 - solidPercent;
+  const height = prominent ? (lowConfidence ? "4px" : "18px") : lowConfidence ? "3px" : "6px";
 
   return (
     <div
       data-testid="confidence-bar"
-      className={lowConfidence ? "confidence-bar confidence-bar--low" : "confidence-bar"}
+      className={`confidence-bar${prominent ? " confidence-bar--prominent" : ""}${lowConfidence ? " confidence-bar--low" : ""}`}
       data-low-confidence={lowConfidence ? "true" : "false"}
       data-truncated={truncated ? "true" : "false"}
       style={{
         position: "relative",
         display: "flex",
         width: "100%",
-        height: lowConfidence ? "3px" : "6px",
+        height,
       }}
     >
       <div
@@ -54,6 +58,7 @@ export function ConfidenceBar({
             height: "100%",
             background: "var(--excluded)",
           }}
+          title="Sample hit the run cap; the window may hold runs that weren't measured."
         />
       )}
     </div>

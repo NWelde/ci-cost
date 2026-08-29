@@ -43,14 +43,20 @@ function customProperty(name: string, source: string): string | undefined {
 
 describe("styles.css — palette tokens", () => {
   const expectedColors: Record<string, string> = {
-    "--paper": "#EDEFEA",
-    "--paper-raised": "#F7F8F4",
-    "--ink": "#14181C",
-    "--ink-muted": "#5B6169",
-    "--rule": "#CBD1C9",
-    "--measured": "#2D5D62",
-    "--excluded": "#8C3B2E",
-    "--verify": "#8A6212",
+    "--bg": "#08070C",
+    "--bg-top": "#0D0B14",
+    "--surface": "#100D18",
+    "--surface-hi": "#171227",
+    "--surface-deep": "#0C0A12",
+    "--rule": "#241E33",
+    "--rule-hi": "#3A3153",
+    "--ink": "#EDE9F5",
+    "--ink-dim": "#8A8399",
+    "--ink-faint": "#837C99",
+    "--accent": "#C08CFF",
+    "--accent-deep": "#6E3FB5",
+    "--excluded": "#E8735C",
+    "--verify": "#E2B341",
   };
 
   it("has a :root block", () => {
@@ -67,7 +73,7 @@ describe("styles.css — palette tokens", () => {
 });
 
 describe("styles.css — type scale tokens", () => {
-  const expectedSizes = ["13px", "15px", "18px", "24px", "40px", "64px"];
+  const expectedSizes = ["11px", "12px", "13px", "14px", "20px", "26px", "32px", "56px"];
 
   it("exposes all six type-scale sizes as custom properties on :root", () => {
     // Find every custom property declared in :root whose value is a bare px
@@ -102,12 +108,12 @@ describe("styles.css — typography", () => {
     expect(familyCount).toBeGreaterThan(1);
   });
 
-  it("defines a prose family custom property including Newsreader with a system fallback", () => {
+  it("defines a prose family custom property including IBM Plex Sans with a generic fallback", () => {
     const declRe = /--[a-zA-Z0-9-]*prose[a-zA-Z0-9-]*\s*:\s*([^;]+);/i;
     const match = rootBlock.match(declRe);
     expect(match, "expected a --*prose* custom property on :root").toBeDefined();
     const value = match?.[1] ?? "";
-    expect(value).toMatch(/Newsreader/i);
+    expect(value).toMatch(/IBM Plex Sans/i);
     const familyCount = value.split(",").length;
     expect(familyCount).toBeGreaterThan(1);
   });
@@ -133,7 +139,7 @@ describe("styles.css — typography", () => {
     expect(mentionsFontSource, "expected a Google Fonts import/link or @font-face rule").toBe(true);
     // Font names should appear somewhere in the loading mechanism (not just as
     // fallback-stack text), e.g. in an @import url or a family=... string.
-    for (const family of ["Bricolage Grotesque", "Newsreader", "IBM Plex Mono"]) {
+    for (const family of ["Bricolage Grotesque", "IBM Plex Sans", "IBM Plex Mono"]) {
       const encoded = family.replace(/ /g, "+");
       const found =
         css.includes(family) ||
@@ -179,13 +185,11 @@ describe("styles.css — extrapolated-share hatch", () => {
     // Must reference var(--measured), not a hardcoded hex or a separate token.
     expect(gradientText).toMatch(/var\(\s*--measured\s*\)/);
 
-    // Must be at 26% alpha. Accept either an rgba()/color-mix alpha of 0.26/26%,
-    // or an hsl/hex alpha channel expressing 26%. We look for "0.26", "26%", or
-    // a hex alpha equivalent (~42/0x42 in an 8-digit hex) near the --measured usage.
-    const hasAlphaMarker = /0?\.26\b|26%/.test(gradientText);
+    // Frame 4a specifies the near-white hatch at 18% alpha.
+    const hasAlphaMarker = /0?\.18\b|18%/.test(gradientText);
     expect(
       hasAlphaMarker,
-      `expected the hatch gradient to express 26% alpha; got: ${gradientText}`,
+      `expected the hatch gradient to express 18% alpha; got: ${gradientText}`,
     ).toBe(true);
   });
 
@@ -206,7 +210,7 @@ describe("styles.css — extrapolated-share hatch", () => {
 });
 
 describe("styles.css — border-radius cap", () => {
-  it("never uses a border-radius greater than 2px anywhere in the file", () => {
+  it("never uses a border-radius greater than the handoff's 3px cap", () => {
     const re = /border-radius\s*:\s*([^;]+);/gi;
     let m: RegExpExecArray | null;
     let foundAny = false;
@@ -218,14 +222,14 @@ describe("styles.css — border-radius cap", () => {
       const resolved = varMatch
         ? customProperty(varMatch[1]!, rootBlock) ?? rawValue
         : rawValue;
-      const pxMatch = resolved.match(/^(\d+(?:\.\d+)?)px$/);
+      const pxMatch = resolved.match(/^(0|\d+(?:\.\d+)?px)$/);
       expect(
         pxMatch,
         `border-radius value "${resolved}" (from "${rawValue}") is not a plain px value`,
       ).toBeTruthy();
       if (pxMatch) {
         const px = parseFloat(pxMatch[1]!);
-        expect(px, `border-radius ${px}px exceeds the 2px cap`).toBeLessThanOrEqual(2);
+        expect(px, `border-radius ${px}px exceeds the 3px cap`).toBeLessThanOrEqual(3);
       }
     }
     expect(foundAny, "expected at least one border-radius declaration in styles.css").toBe(true);
@@ -258,13 +262,13 @@ describe("styles.css — contrast floor", () => {
     return (lighter + 0.05) / (darker + 0.05);
   }
 
-  it("has --ink-muted on --paper clearing 4.5:1 contrast", () => {
-    const paper = customProperty("--paper", rootBlock);
-    const inkMuted = customProperty("--ink-muted", rootBlock);
+  it("has --ink-dim on --bg clearing 4.5:1 contrast", () => {
+    const paper = customProperty("--bg", rootBlock);
+    const inkMuted = customProperty("--ink-dim", rootBlock);
     expect(paper).toBeDefined();
     expect(inkMuted).toBeDefined();
 
     const ratio = contrastRatio(paper!, inkMuted!);
-    expect(ratio, `--ink-muted (${inkMuted}) on --paper (${paper}) contrast ratio is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+    expect(ratio, `--ink-dim (${inkMuted}) on --bg (${paper}) contrast ratio is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
   });
 });

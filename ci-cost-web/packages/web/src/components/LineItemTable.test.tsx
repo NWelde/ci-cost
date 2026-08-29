@@ -70,9 +70,9 @@ describe("LineItemTable — per-minute vendor, no credit columns", () => {
 
     const table = screen.getByRole("table");
     expect(within(table).getByText(/ubuntu-latest/)).toBeInTheDocument();
-    expect(within(table).getByText(/8167\.4/)).toBeInTheDocument();
-    expect(within(table).getByText(/0\.008/)).toBeInTheDocument();
-    expect(within(table).getByText(/65\.34/)).toBeInTheDocument();
+    expect(within(table).getByText(/8,167 min/)).toBeInTheDocument();
+    expect(within(table).getByText(/\$0\.0080/)).toBeInTheDocument();
+    expect(within(table).getByText(/\$65\.34/)).toBeInTheDocument();
   });
 
   it("renders no credit-related column or cell when no line item has credits", () => {
@@ -96,9 +96,9 @@ describe("LineItemTable — credit-based vendor gains credit columns", () => {
     render(<LineItemTable lineItems={lineItems} excludedLineItems={[]} />);
 
     const table = screen.getByRole("table");
-    expect(within(table).getByText(/credit/i)).toBeInTheDocument();
+    expect(within(table).getAllByText(/credit/i).length).toBeGreaterThanOrEqual(2);
     expect(within(table).getByText(/1\.5/)).toBeInTheDocument();
-    expect(within(table).getByText(/12251\.1/)).toBeInTheDocument();
+    expect(within(table).getByText(/12,251\.1/)).toBeInTheDocument();
   });
 });
 

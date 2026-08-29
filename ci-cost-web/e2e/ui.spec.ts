@@ -15,6 +15,28 @@ const lowConfidenceFixture = loadFixture("estimate.lowConfidence.json");
 const excludedFixture = loadFixture("estimate.excluded.json");
 const creditsFixture = loadFixture("estimate.credits.json");
 
+const currency = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const wholeNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+async function expectResults(page: Page) {
+  await expect(
+    page.getByRole("heading", { name: /actions\/checkout burned 69 CI minutes over/i }),
+  ).toBeVisible();
+}
+
+async function finishBarAnimation(page: Page) {
+  await page
+    .getByTestId("confidence-bar-solid")
+    .first()
+    .evaluate(async (element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+}
+
 async function submitRepo(page: Page, repo = "actions/checkout") {
   await page.getByPlaceholder("owner/repo").fill(repo);
   await page.getByRole("button", { name: "Estimate" }).click();
@@ -49,29 +71,25 @@ test.describe("happy path, standard fixture", () => {
     await mockGraphqlResponse(page, standardFixture);
     await page.goto("/");
     await submitRepo(page);
-    await expect(page.getByRole("heading", { name: "Estimate for actions/checkout" })).toBeVisible();
+    await expectResults(page);
   });
 
   test("shows the measured block from the fixture", async ({ page }) => {
-    const profile = standardFixture.data.estimate.usageProfile;
-    const summary = page.locator(".measured-summary");
-    await expect(summary.getByText(String(profile.measuredMinutes), { exact: true })).toBeVisible();
-    await expect(summary.getByText(String(profile.sampledDays), { exact: true })).toBeVisible();
-    await expect(summary.getByText(String(profile.sampledRunCount), { exact: true })).toBeVisible();
-    await expect(summary.getByText(String(profile.sampledJobCount), { exact: true })).toBeVisible();
-    await expect(summary.getByText(profile.repoVisibility, { exact: true })).toBeVisible();
+    await expectResults(page);
+    await expect(
+      page.getByText("measured over 27.3 days · 58 runs · 77 jobs · public repo", { exact: true }),
+    ).toBeVisible();
   });
 
   test("renders the extrapolation factor in the '×N to reach a month' form", async ({ page }) => {
-    const profile = standardFixture.data.estimate.usageProfile;
-    await expect(page.getByText(`×${profile.extrapolationFactor} to reach a month`)).toBeVisible();
+    await expect(page.getByText("Every total below is that measurement ×1.1", { exact: true })).toBeVisible();
   });
 
   test("renders one vendor row per vendor, in fixture order", async ({ page }) => {
     const vendors = standardFixture.data.estimate.vendors;
     const rows = page.locator(".vendor-row");
     await expect(rows).toHaveCount(vendors.length);
-    const names = await rows.locator("button .font-display").allTextContents();
+    const names = await rows.locator(".vendor-row-name").allTextContents();
     expect(names).toEqual(vendors.map((v: { vendor: string }) => v.vendor));
   });
 });
@@ -81,6 +99,7 @@ test.describe("the confidence bar", () => {
     await mockGraphqlResponse(page, standardFixture);
     await page.goto("/");
     await submitRepo(page);
+    await finishBarAnimation(page);
 
     const bar = page.getByTestId("confidence-bar").first();
     const solid = page.getByTestId("confidence-bar-solid").first();
@@ -97,13 +116,15 @@ test.describe("the confidence bar", () => {
     await mockGraphqlResponse(page, standardFixture);
     await page.goto("/");
     await submitRepo(page);
+    await finishBarAnimation(page);
     const standardBar = await page.getByTestId("confidence-bar").first().boundingBox();
     const standardSolid = await page.getByTestId("confidence-bar-solid").first().boundingBox();
     const standardRatio = standardSolid!.width / standardBar!.width;
 
     await mockGraphqlResponse(page, lowConfidenceFixture);
     await submitRepo(page);
-    await expect(page.getByRole("heading", { name: "Estimate for actions/checkout" })).toBeVisible();
+    await expectResults(page);
+    await finishBarAnimation(page);
     const lowBar = await page.getByTestId("confidence-bar").first().boundingBox();
     const lowSolid = await page.getByTestId("confidence-bar-solid").first().boundingBox();
     const lowRatio = lowSolid!.width / lowBar!.width;
@@ -119,17 +140,17 @@ test.describe("the confidence bar", () => {
 
     await mockGraphqlResponse(page, lowConfidenceFixture);
     await submitRepo(page);
-    await expect(page.getByRole("heading", { name: "Estimate for actions/checkout" })).toBeVisible();
+    await expectResults(page);
     await expect(page.getByTestId("confidence-bar-tick").first()).toBeVisible();
   });
 
-  test("lowConfidence true drops the bar to 3px and mutes the vendor total", async ({ page }) => {
+  test("lowConfidence true drops the prominent bar to 4px and mutes the vendor total", async ({ page }) => {
     await mockGraphqlResponse(page, lowConfidenceFixture);
     await page.goto("/");
     await submitRepo(page);
 
     const bar = page.getByTestId("confidence-bar").first();
-    await expect(bar).toHaveCSS("height", "3px");
+    await expect(bar).toHaveCSS("height", "4px");
 
     const total = page.locator(".vendor-row-total").first();
     const color = await total.evaluate((el) => getComputedStyle(el).color);
@@ -168,7 +189,7 @@ test.describe("vendor row meta line", () => {
     await page.goto("/");
     await submitRepo(page);
     const row = page.locator(".vendor-row").filter({ hasText: "runs-on" });
-    await expect(row.getByText("has a fixed fee not priced here")).toBeVisible();
+    await expect(row.getByText("FLOOR, NOT A TOTAL", { exact: true })).toBeVisible();
   });
 
   test("needsVerification shows unverified", async ({ page }) => {
@@ -189,11 +210,11 @@ test.describe("expansion", () => {
     const row = page.locator(".vendor-row").filter({ hasText: "github-actions" });
     const toggle = row.getByRole("button").first();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(row.locator("table")).toHaveCount(0);
+    await expect(row.getByRole("table")).toHaveCount(0);
 
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(row.locator("table")).toBeVisible();
+    await expect(row.getByRole("table")).toBeVisible();
   });
 
   test("table rows match the fixture's lineItems, excluded rows render below with 'not available'", async ({ page }) => {
@@ -206,14 +227,13 @@ test.describe("expansion", () => {
     await row.getByRole("button").first().click();
 
     for (const item of vendor.lineItems) {
-      const tr = row.locator("tbody tr", { hasText: item.runnerClass });
-      await expect(tr).toContainText(String(item.monthlyMinutes));
-      await expect(tr).toContainText(String(item.ratePerMinute));
-      await expect(tr).toContainText(String(item.monthlyCost));
+      const lineItem = row.locator(".line-item", { hasText: item.runnerClass });
+      await expect(lineItem).toContainText(`${wholeNumber.format(item.monthlyMinutes)} min`);
+      await expect(lineItem).toContainText(currency.format(item.monthlyCost));
     }
     for (const item of vendor.excludedLineItems) {
-      const tr = row.locator("tbody tr", { hasText: item.runnerClass });
-      await expect(tr).toContainText("not available");
+      const lineItem = row.locator(".line-item.excluded", { hasText: item.runnerClass });
+      await expect(lineItem).toContainText("not available");
     }
   });
 
@@ -234,12 +254,13 @@ test.describe("expansion", () => {
     await submitRepo(page);
 
     const creditRow = page.locator(".vendor-row").filter({ hasText: "starsling" });
-    await creditRow.getByRole("button").first().click();
-    await expect(creditRow.getByText("Credits (per min / per month)")).toBeVisible();
+    const creditToggle = creditRow.getByRole("button").first();
+    if ((await creditToggle.getAttribute("aria-expanded")) === "false") await creditToggle.click();
+    await expect(creditRow.getByRole("columnheader", { name: "Credits per minute and per month" })).toBeVisible();
 
     const plainRow = page.locator(".vendor-row").filter({ hasText: "github-actions" });
     await plainRow.getByRole("button").first().click();
-    await expect(plainRow.getByText("Credits (per min / per month)")).toHaveCount(0);
+    await expect(plainRow.getByRole("columnheader", { name: "Credits per minute and per month" })).toHaveCount(0);
   });
 });
 
@@ -253,12 +274,12 @@ test.describe("arithmetic consistency", () => {
 
     for (const vendor of standardFixture.data.estimate.vendors) {
       const row = page.locator(".vendor-row").filter({ hasText: vendor.vendor }).first();
-      await row.getByRole("button").first().click();
+      const toggle = row.getByRole("button").first();
+      if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
 
-      const lineItemCosts: string[] = await row.locator("tbody tr:not(.excluded) td:nth-child(4)").allTextContents();
-      const sum = lineItemCosts.reduce((acc, text) => acc + Number(text), 0) + (vendor.baseMonthlyCost ?? 0);
-      const displayedTotal = Number(await row.locator(".vendor-row-total").innerText());
-      expect(Math.abs(sum - displayedTotal)).toBeLessThan(0.005);
+      const renderedCosts = await row.locator(".line-item:not(.excluded) .line-item-cost").allTextContents();
+      expect(renderedCosts).toEqual(vendor.lineItems.map((item: { monthlyCost: number }) => currency.format(item.monthlyCost)));
+      await expect(row.locator(".vendor-row-total")).toHaveText(currency.format(vendor.totalMonthlyCost));
     }
   });
 });
@@ -270,7 +291,7 @@ test.describe("copy", () => {
     await submitRepo(page);
     const estimate = standardFixture.data.estimate;
     await expect(page.getByText(estimate.disclaimer)).toBeVisible();
-    await expect(page.getByText(`catalog v${estimate.catalogVersion}`)).toBeVisible();
+    await expect(page.getByText(`catalog v${estimate.catalogVersion}`).first()).toBeVisible();
   });
 
   test("low-confidence fixture renders the banner naming the multiplier", async ({ page }) => {

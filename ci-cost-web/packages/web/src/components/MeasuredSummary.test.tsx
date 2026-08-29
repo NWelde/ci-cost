@@ -54,7 +54,7 @@ describe("MeasuredSummary — renders the measured facts as text", () => {
     render(<MeasuredSummary usageProfile={usageProfile} />);
 
     expect(screen.getByText(/842/)).toBeInTheDocument();
-    expect(screen.getByText(/12\.4/)).toBeInTheDocument();
+    expect(screen.getAllByText(/12\.4/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/58/)).toBeInTheDocument();
     expect(screen.getByText(/121/)).toBeInTheDocument();
     expect(screen.getByText(/public/)).toBeInTheDocument();

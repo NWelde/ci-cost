@@ -4,13 +4,17 @@ export interface ErrorNoticeProps {
   onRetry: () => void;
 }
 
-export function ErrorNotice({ message, onRetry }: ErrorNoticeProps) {
+export function ErrorNotice({ code, message, onRetry }: ErrorNoticeProps) {
   return (
-    <div className="error-notice">
+    <section className="empty-state error-notice content-column" aria-live="polite">
+      <div className="error-code font-data">{code}</div>
+      <h1 className="font-display">No sample was taken, so there is nothing to price</h1>
       <p className="font-prose">{message}</p>
-      <button type="button" onClick={onRetry}>
+      <div className="empty-confidence-bar" data-testid="empty-confidence-bar" aria-hidden="true" />
+      <div className="empty-confidence-label font-data">no measurement</div>
+      <button className="primary-button" type="button" onClick={onRetry}>
         Try again
       </button>
-    </div>
+    </section>
   );
 }

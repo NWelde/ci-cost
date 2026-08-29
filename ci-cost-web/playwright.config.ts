@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+const E2E_PORT = process.env.E2E_PORT ?? "4000";
+const E2E_BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
 
 // Tests the production path — one process serving both the API and the
 // built client, no Vite dev server and no proxy — per plan/07-verification.md.
@@ -16,7 +18,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: "http://localhost:4000",
+    baseURL: E2E_BASE_URL,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
@@ -33,10 +35,10 @@ export default defineConfig({
   webServer: {
     command: "node packages/server/dist/index.js",
     cwd: ROOT,
-    url: "http://localhost:4000/healthz",
+    url: `${E2E_BASE_URL}/healthz`,
     reuseExistingServer: !process.env.CI,
     env: {
-      PORT: "4000",
+      PORT: E2E_PORT,
       WEB_ROOT: join(ROOT, "packages", "web", "dist"),
       GITHUB_TOKEN: process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "e2e-fixture-token",
     },
