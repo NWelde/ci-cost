@@ -5,6 +5,7 @@ import { RepoInput } from "./components/RepoInput.js";
 import { MeasuredSummary } from "./components/MeasuredSummary.js";
 import { VendorRow } from "./components/VendorRow.js";
 import { ErrorNotice } from "./components/ErrorNotice.js";
+import { SamplingLoader } from "./components/SamplingLoader.js";
 
 type State =
   | { status: "idle" }
@@ -53,7 +54,12 @@ export function App() {
         </p>
       )}
 
-      {state.status === "sampling" && <p className="font-prose">Sampling run history…</p>}
+      {state.status === "sampling" && (
+        <div aria-live="polite">
+          <p className="font-prose">Sampling run history…</p>
+          <SamplingLoader />
+        </div>
+      )}
 
       {state.status === "no_runs" && (
         <p className="font-prose">

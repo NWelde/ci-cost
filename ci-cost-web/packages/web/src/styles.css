@@ -66,6 +66,45 @@ pre {
   font-variant-numeric: tabular-nums;
 }
 
+/* An indeterminate loader, not a progress bar — see SamplingLoader.tsx.
+   The hatch drifts sideways rather than filling, so it never reads as "X%
+   done" even by implication. */
+.sampling-loader {
+  width: 100%;
+  height: 8px;
+  margin-top: 8px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--measured) 12%, var(--paper));
+}
+
+.sampling-loader-track {
+  width: 200%;
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--measured) 0px,
+    var(--measured) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+  animation: sampling-loader-drift 1.1s linear infinite;
+}
+
+@keyframes sampling-loader-drift {
+  from {
+    transform: translateX(-25%);
+  }
+  to {
+    transform: translateX(0%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sampling-loader-track {
+    animation: none;
+  }
+}
+
 /* data-low-confidence is the marker set by <ConfidenceBar> — see
    plan/07-verification.md's confidence-bar assertions: a total resting on
    under a week of history reads as uncertain, not as a fact. */
