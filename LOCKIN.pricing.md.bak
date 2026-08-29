@@ -1,0 +1,241 @@
+# lockin: pricing package, ported one file at a time
+
+Running via `/loop`: `runnerClass.ts` (done), `types.ts` (done), then `catalog.ts`, `replay.ts`,
+`compare.ts` in that order, each written tests-first.
+
+## Slice 1 — runnerClass.ts
+
+When a GitHub Actions job's runner label(s) are classified, the system now maps them to the
+correct billing runner class, or throws `UnrecognizedRunnerLabelError` for a label nothing maps
+to. This is a direct TypeScript port of the Python reference's `classify_runner_labels` and its
+supporting tables/regexes.
+
+### Files changed
+
+- `ci-cost-web/package.json` — new. Root npm workspace, points at `packages/*`.
+- `ci-cost-web/tsconfig.base.json` — new. Shared strict + `noUncheckedIndexedAccess` compiler
+  options every package extends. `exactOptionalPropertyTypes` is off, per the project's
+  `CLAUDE.md`.
+- `ci-cost-web/packages/pricing/package.json` — new. `@ci-cost/pricing`, ESM, vitest + typescript
+  devDeps.
+- `ci-cost-web/packages/pricing/tsconfig.json` — new. Extends the base config, `src` → `dist`.
+- `ci-cost-web/packages/pricing/vitest.config.ts` — new. Points vitest at `test/**/*.test.ts`.
+- `ci-cost-web/packages/pricing/test/runnerClass.test.ts` — new, written by a subagent before any
+  implementation existed. 12 tests, one per invariant in `plan/01-pricing-core.md`'s
+  `runnerClass.ts` section.
+- `ci-cost-web/packages/pricing/src/runnerClass.ts` — new. The implementation:
+  `classifyRunnerLabels`, `runnerClassName`, `isKnownRunnerClass`, `isLargerRunnerClass`,
+  `UnrecognizedRunnerLabelError`, plus the `RUNNER_LABEL_CLASSES` table, `SIZED_RUNNER_PATTERN`,
+  and `KNOWN_RUNNER_CLASS_PATTERN` regexes.
+
+### How the pieces connect
+
+A caller (the future GitHub sampler, in task 02) has a job's `labels` array from the GitHub API
+and calls `classifyRunnerLabels(labels, aliases)`. It checks for `"self-hosted"` first — that
+wins outright over any co-present OS label, since a self-hosted job billed as hosted would invent
+a charge the repo never paid. Then, per label, it tries the exact-match `RUNNER_LABEL_CLASSES`
+table, then the `SIZED_RUNNER_PATTERN` regex (which extracts OS/arch/core-count and hands them to
+`runnerClassName` to build a name like `linux-x64-8-core`), then a caller-supplied alias map —
+in that order, so a built-in match is never overridden by an alias. If nothing matches for any
+label, it throws rather than guessing.
+
+`runnerClassName` is the single place class-name strings get built, so `KNOWN_RUNNER_CLASS_PATTERN`
+(the validator) sits right next to it in the file with a comment tying them together — every name
+the function can produce must match the pattern, and the test file checks that round-trip
+directly.
+
+Ported faithfully from `skills/ci-cost/scripts/pull_github_data.py` (lines 47–66, 352–406) and
+`load_pricing_catalog.py`'s `is_larger_runner_class` (line 408) — same table entries, same regex
+shape, same precedence order.
+
+Also left out of this slice: the `.ci-cost/runner-label-aliases.json` *loading* logic
+(`load_runner_label_aliases` in the Python reference) — this only ports the classifier's use of
+an already-loaded alias map, not the file-loading/validation step, since that belongs with the
+catalog/vendor-id validation in `catalog.ts`.
+
+**Verify:** `npm test -w @ci-cost/pricing` — 12/12 passing. `npm run typecheck -w @ci-cost/pricing`
+— clean.
+
+## Slice 2 — types.ts
+
+When a usage profile or catalog fixture is built via the test helper builders, the system
+produces objects that satisfy the pricing package's type definitions, mirroring the Python JSON
+field names exactly, with defaults that overrides can override, and with the `null`-vs-absent
+distinction on `base_monthly_cost` and `runner_class_equivalents` preserved.
+
+### Files changed
+
+- `ci-cost-web/packages/pricing/test/fixtures.ts` — new, written by a subagent. Exports
+  `usageProfile(overrides?)`, `vendorEntry(overrides?)`, `catalog(vendors?)` builders.
+- `ci-cost-web/packages/pricing/test/types.test.ts` — new, written by the same subagent. 9 tests:
+  full `UsageProfile` field coverage, override behavior, catalog-builder shape, and the two
+  null-semantics rules.
+- `ci-cost-web/packages/pricing/tsconfig.typecheck.json` — new. `types.ts` is a types-only file
+  with no runtime behavior, so a plain vitest run can't prove anything about it: importing only
+  type bindings gets erased by esbuild before module resolution even happens, so `npm test`
+  passed with 0% of `types.ts` written. The type checker is the only thing that can actually fail
+  here, and the existing `tsconfig.json` only covers `src`, not `test` — this config adds `test`
+  to the include list so a missing/wrong type surfaces as a real `tsc` error.
+- `ci-cost-web/packages/pricing/package.json` — `typecheck` script now points at
+  `tsconfig.typecheck.json` instead of `tsconfig.json`.
+- `ci-cost-web/packages/pricing/src/types.ts` — new. `RunnerClass`, `PricingModel`, `VendorEntry`,
+  `PricingCatalog`, `UsageProfile`, `LineItem`, `ExcludedLineItem`, `VendorCostResult`,
+  `Comparison`.
+
+### How the pieces connect
+
+Every other file in the plan imports its shapes from here. `UsageProfile` mirrors the Python
+`UsageProfile.to_dict()` output field-for-field (`pull_github_data.py`). `VendorEntry` and
+`PricingCatalog` mirror a real `pricing-catalog.json` vendor entry — `rates` for the
+`per_minute_by_runner_class`/`self_hosted_compute_estimate` archetypes, `credits_per_minute` +
+`usd_per_credit` for `credit_based` (confirmed against the `runs-on` entry and the `circleci`
+vendor draft, since no `credit_based` vendor is merged into the catalog yet).
+`LineItem`/`ExcludedLineItem`/`VendorCostResult` mirror the dict shapes `replay_cross_vendor_cost.py`
+actually builds (`runner_class`, `monthly_minutes`, `rate_per_minute`, `monthly_cost`, plus the
+credit-based-only `credits_per_minute`/`monthly_credits` fields, plus the derived
+`usage_monthly_cost`/`total_monthly_cost`/`has_unmodeled_fees`/`excluded_monthly_minutes`/
+`is_like_for_like` properties on `VendorCostResult`). `Comparison` is scoped to what this plan's
+`compare.ts` actually builds (a sorted `vendors` array plus catalog metadata) — not the fuller
+report shape `build_comparison.py` emits (usage summary, `could_not_price`, `vendor_attributed_usage`),
+which belongs to a later task outside `01-pricing-core.md`.
+
+**Verify:** `npm test -w @ci-cost/pricing` — 21/21 passing (12 runnerClass + 9 types).
+`npm run typecheck -w @ci-cost/pricing` — clean, and now actually checks `test/` too.
+
+## Slice 3 — catalog.ts
+
+When a pricing catalog is loaded and validated, the system now loads the bundled snapshot from a
+path resolved relative to the package itself (never `cwd`), rejects each of a specific list of
+malformed shapes with its own `PricingCatalogError`, and accepts a valid catalog including one
+where a vendor's `base_monthly_cost` is `null`.
+
+### Files changed
+
+- `ci-cost-web/packages/pricing/data/pricing-catalog.json` — new, a verbatim copy of
+  `skills/ci-cost/references/pricing-catalog.json` (byte-identical, diffed to confirm).
+- `ci-cost-web/packages/pricing/test/catalog.test.ts` — new, written by a subagent before any
+  implementation existed. 24 tests: one per rejection in the plan's table, the `base_monthly_cost:
+  null` acceptance, three tests against the real bundled snapshot, `getVendorEntry`/`rateTableFor`
+  behavior, and four `rateTableForRepoVisibility` cases.
+- `ci-cost-web/packages/pricing/src/catalog.ts` — new. `PricingCatalogError`,
+  `loadPricingCatalog(path?)`, `validateCatalog(raw, path?)`, `getVendorEntry`, `rateTableFor`,
+  `rateTableForRepoVisibility`.
+- `ci-cost-web/packages/pricing/package.json` — added `@types/node`, needed once `catalog.ts`
+  started importing `node:fs`/`node:path`/`node:url` (nothing before this slice touched Node
+  builtins).
+
+### How the pieces connect
+
+`loadPricingCatalog` resolves the bundled JSON path from `import.meta.url` (via
+`fileURLToPath`/`dirname`/`join`, one level up from wherever this module actually runs — `src/`
+in dev, `dist/` once built — so `../data/pricing-catalog.json` lands in the same place either
+way), reads and JSON-parses it, then hands the raw value to `validateCatalog`, which is the real
+work and is exported separately so callers (and tests) can validate an in-memory object without
+touching the filesystem. Parsed catalogs are cached per process, keyed by the resolved path.
+
+`validateCatalog` walks every vendor through `validateVendorEntry`, which runs the same rejection
+sequence as the Python reference's `validate_vendor_entry` (required fields → string-field shape
+→ `pricing_model` membership → the model's rate field exists → `validateRateTable` → `credit_based`
+needs `usd_per_credit` → `runner_class_equivalents` consistency → `base_monthly_cost`), with one
+addition: `validateRateTable` also rejects any rate key `isKnownRunnerClass` (from `runnerClass.ts`)
+doesn't accept — the plan calls this out explicitly ("a rate nothing maps to can never be
+charged") but the Python reference doesn't enforce it in `load_pricing_catalog.py`, so this is a
+deliberate strengthening for the TS port, not a divergence bug. Confirmed the real bundled catalog
+doesn't trip it — every rate key across all 8 vendors matches the classifier's known-class pattern.
+
+`getVendorEntry` and `rateTableFor` are thin lookups `replay.ts` will build on next.
+`rateTableForRepoVisibility` is a pure function of `(vendorEntry, rateTable, repoVisibility)` —
+ported directly from `rate_table_for_repo_visibility`, zeroing only classes that fail
+`isLargerRunnerClass` (so a repo's free tier never quietly zeroes a sized/larger runner).
+
+Left out, deliberately, to match the plan's exact rejection table rather than the Python
+reference's full surface: structural validation of the optional `needs_verification`,
+`standard_runners_free_for_public_repos`, `included_minutes_note`, and `notes` fields. None of
+these are in the plan's rejection table and none are tested; the raw JSON passes through
+unvalidated (but also unstripped — a well-formed catalog round-trips these fields fine, as the
+bundled-snapshot test confirms). Also left out: JSON duplicate-key rejection, which the Python
+reference has (via `object_pairs_hook`) but `JSON.parse` can't replicate without a custom
+tokenizer — no test requires it, so it wasn't added.
+
+**Verify:** `npm test -w @ci-cost/pricing` — 45/45 passing (12 runnerClass + 9 types + 24
+catalog). `npm run typecheck -w @ci-cost/pricing` — clean.
+
+## Slice 4 — replay.ts + compare.ts (built together, per direction)
+
+The user asked for the last two files to be done as one pass rather than two separate lockin
+runs: one subagent wrote tests for both, then both were implemented together.
+
+**replay.ts:** when a measured usage profile is replayed against a specific vendor's pricing
+entry, the system now computes that vendor's cost — split into priced line items, excluded
+(verified-unavailable) line items, and derived totals — or throws a specific error when a runner
+class is unmapped or the vendor's pricing model is unsupported.
+
+**compare.ts:** when a usage profile is compared across every vendor in a catalog, the system now
+produces a `Comparison` whose vendors are all priced from the same profile and sorted by
+`total_monthly_cost` (tie-broken on vendor id) for output stability only.
+
+### Files changed
+
+- `ci-cost-web/packages/pricing/test/replay.test.ts` — new, written by a subagent before any
+  implementation existed. 11 tests: per-class rate application, fixed-fee addition, `null`
+  `base_monthly_cost` handling, verified-unavailable exclusion, `UnmappedRunnerClassError`,
+  public-repo zeroing (standard vs. sized classes), a vendor with no free tier, credit-based
+  conversion, `UnsupportedPricingModelError`, and a dedicated test for the
+  availability-then-visibility ordering rule.
+- `ci-cost-web/packages/pricing/test/compare.test.ts` — new, same subagent. 3 tests: every vendor
+  priced from one profile, ascending sort by `total_monthly_cost`, alphabetical tie-break.
+- `ci-cost-web/packages/pricing/src/replay.ts` — new. `UnmappedRunnerClassError`,
+  `UnsupportedPricingModelError`, `replayUsageForVendor`, plus the internal
+  `splitUsageByVendorAvailability`/`replayPerMinuteByRunnerClass`/`replayCreditBased` helpers.
+- `ci-cost-web/packages/pricing/src/compare.ts` — new. `buildComparison`.
+- `ci-cost-web/packages/pricing/src/index.ts` — new. Re-exports all five source files, per the
+  plan's file list.
+- `ci-cost-web/packages/pricing/src/runnerClass.ts` — one-line fix: it used to declare its own
+  `export type RunnerClass = string`, which collided with `types.ts`'s export of the same name
+  once `index.ts` re-exported both. Now imports `RunnerClass` from `types.ts` instead of
+  redeclaring it — one canonical definition, as it should have been from Slice 2.
+
+### How the pieces connect
+
+`replayUsageForVendor(usageProfile, catalog, vendor)` looks up the vendor via `catalog.ts`'s
+`getVendorEntry`, then dispatches on `pricing_model`. `per_minute_by_runner_class` and
+`self_hosted_compute_estimate` share `replayPerMinuteByRunnerClass`; `credit_based` gets its own
+function that keeps `monthly_credits` on each line item alongside the dollar figure. Both route
+through `splitUsageByVendorAvailability`, which partitions the profile's per-class minutes into
+priced / excluded / unmapped against the vendor's own rate table — before `rateTableForRepoVisibility`
+(from `catalog.ts`) is applied. That ordering is load-bearing: the dedicated ordering test
+(`replay.test.ts`) constructs a class that's public-repo-free and absent from
+`runner_class_equivalents` and asserts it prices at $0 rather than getting excluded — checking
+against the free-zeroed table first would make a free class look unavailable. An unmapped class
+throws `UnmappedRunnerClassError` immediately rather than silently dropping minutes.
+`buildVendorCostResult` computes the five derived fields (`usage_monthly_cost`,
+`total_monthly_cost`, `has_unmodeled_fees`, `excluded_monthly_minutes`, `is_like_for_like`) the
+same way `VendorCostResult`'s Python properties do.
+
+`buildComparison` calls `replayUsageForVendor` once per vendor in the catalog (defaulting to
+`loadPricingCatalog()` when no catalog is passed), then sorts the results by `total_monthly_cost`
+ascending with an alphabetical vendor-id tie-break — verified by a test that deliberately
+constructs three vendors with identical totals so the sort has nothing else to fall back on.
+
+**Verify:** `npm test -w @ci-cost/pricing` — 59/59 passing (12 runnerClass + 9 types + 24 catalog +
+11 replay + 3 compare). `npm run typecheck -w @ci-cost/pricing` — clean. `npm run build -w
+@ci-cost/pricing` — compiles cleanly to `dist/`. Hand-verified against the plan's "Done when"
+checklist: built a fixture catalog with one `per_minute_by_runner_class` vendor and one
+`credit_based` vendor, ran both through `replayUsageForVendor`, and confirmed the totals match a
+by-hand computation exactly (per-minute: `3600×0.004 + 1200×0.006 = 21.6` usage, `+10` base `=
+31.6` total; credit-based: `3600×10 + 1200×15 = 54000` credits `× 0.0006 = 32.4`) — both matched
+to floating-point precision.
+
+## `01-pricing-core.md` is complete
+
+All four "Done when" boxes from the plan are checked: 59 tests passing, typecheck clean under
+`strict` + `noUncheckedIndexedAccess`, zero framework/network imports anywhere in `src/`
+(confirmed — only `node:fs`/`node:path`/`node:url` in `catalog.ts`, nothing else), and two
+hand-verified vendor totals (above).
+
+Note: this machine has Node 18.19.1; the plan calls for Node 20+. Not fixed — flagging it since
+it may matter once ESM/toolchain features from 20 are needed later.
+
+Note: two test-writing subagent runs in this loop hit transient failures (an API connection drop,
+and a session rate limit) before writing any files — both retried/continued cleanly with no
+partial or corrupted output left behind.

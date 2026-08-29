@@ -69,3 +69,50 @@ Both decomposed features are done: `design-tokens` (palette, type scale, font lo
 
 Task 05 (web client) is next in the plan sequence: the actual page, vendor rows, and the
 fade-in/stagger + reduced-motion media query that the deferred checklist item depends on.
+
+---
+
+# idea: GitHub API rate-limit handling for the sampler
+
+**Problem:** `ci-cost-web/packages/server/src/sampler.ts` (and its Python reference,
+`skills/ci-cost/scripts/pull_github_data.py`) has zero rate-limit handling — no retry, no
+backoff, no request-rate pacing. It lists a repo's runs, then fires one GitHub API call per run
+to fetch that run's jobs through a 10-worker concurrent pool (`JOB_FETCH_CONCURRENCY`). For a
+very-active repo (hundreds of runs in the sampling window), this can trip GitHub's rate limit —
+today that surfaces as an opaque `GITHUB_RATE_LIMITED` GraphQL error with no retry attempted and
+nothing sampled.
+
+**Researched by a subagent** against `github.com/starslingdev/skills` (real clone, real source
+read — this is the actual repo behind the `ci-speedup` and `ci-secure` sibling skills mentioned
+in this project's README; both are StarSling's own tools, not separate companies):
+
+- `ci-speedup/scripts/collect_runs.py`'s `GhClient` solves the *identical* N+1 (list runs, fetch
+  each run's data) problem at real scale, with numbers backed by measured A/B runs against a
+  541-run test repo (`gravitational/teleport`): a **token-bucket rate governor** pacing at
+  600 req/min (67% of GitHub's documented 900/min secondary limit, aggregate not per-route) with
+  a 100-request burst allowance, **on top of** (not instead of) a bounded concurrency pool
+  (default width 12 — width 20 measurably tripped the secondary limit on their worst-case repo:
+  2x slower, dropped findings). On a 403/429 it retries using the response's own `retry-after`/
+  `x-ratelimit-reset` headers, floored at GitHub's documented 60s minimum, jittered, capped at
+  300s, 3 attempts — and a discovered block is published to every worker thread, not just the one
+  that hit it. A global circuit breaker (2 consecutive full-retry exhaustions, any failure kind)
+  aborts the run in bounded time instead of hanging for hours, and every give-up is logged loud
+  and counted toward a disclosed partial-coverage flag rather than silently shrinking the sample.
+- `ci-secure/scripts/gh_utils.py` takes the opposite, lighter approach: batches everything into
+  GraphQL calls (fewer requests to begin with) and just raises a typed `RateLimitError`
+  immediately on a rate-limit response, no retry — reasonable for its lighter one-shot config-scan
+  use case, not a fit for a heavy per-job sampler like this one.
+
+**Recommendation, prioritized (not yet built — this is a design idea, not a task):**
+1. Retry on 403/429 using `retry-after`/`x-ratelimit-reset`, floored ~60s, jittered, 2-3 attempts
+   — highest value, lowest risk, directly fixes "opaque error, no retry."
+2. A token-bucket pacing the sustained request rate (not just in-flight concurrency) — this is
+   the actual fix for tripping the limit on a very-active repo's job-fetch wave.
+3. A circuit breaker so a sustained block fails in bounded time instead of every remaining call
+   serially burning its own retry budget.
+4. Surface partial coverage (reuse or extend `windowPossiblyTruncated`) instead of the whole
+   `estimate` query just throwing — lower priority, touches the shared `UsageProfile` shape and
+   the UI.
+5. Explicitly NOT recommended now: batching runs+jobs into GraphQL to cut request count. Real
+   value, but a bigger lift and a port-fidelity question against the Python reference — a separate
+   deliberate decision, not bundled into a rate-limit fix.
