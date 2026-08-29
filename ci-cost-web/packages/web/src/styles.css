@@ -1,1 +1,67 @@
-/* populated by plan/04-design-system.md, task: design-tokens */
+/* ci-cost-web design tokens — see ../../plan/04-design-system.md (Palette, Typography). */
+
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=Newsreader:ital,wght@0,400;0,500&family=IBM+Plex+Mono:wght@400;500&display=swap");
+
+:root {
+  /* Palette */
+  --paper: #EDEFEA;
+  --paper-raised: #F7F8F4;
+  --ink: #14181C;
+  --ink-muted: #5B6169;
+  --rule: #CBD1C9;
+  --measured: #2D5D62;
+  --excluded: #8C3B2E;
+  --verify: #8A6212;
+
+  /* The extrapolated share is --measured at 26% alpha under a 45deg hatch,
+     never a separate hue — see plan/04-design-system.md "Palette". */
+  --hatch-extrapolated: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--measured) 26%, transparent) 0px,
+    color-mix(in srgb, var(--measured) 26%, transparent) 2px,
+    transparent 2px,
+    transparent 4px
+  );
+
+  /* Typography: three families, three jobs, no overlap. */
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-prose: "Newsreader", ui-serif, Georgia, "Times New Roman", serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Type scale: 13 / 15 / 18 / 24 / 40 / 64 px. Only the page title and the
+     top vendor's total may go above 24. */
+  --text-13: 13px;
+  --text-15: 15px;
+  --text-18: 18px;
+  --text-24: 24px;
+  --text-40: 40px;
+  --text-64: 64px;
+
+  --radius: 2px;
+}
+
+/* No component may introduce a border-radius above the 2px cap. */
+button,
+input,
+select,
+.paper-raised {
+  border-radius: var(--radius);
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.font-prose {
+  font-family: var(--font-prose);
+  font-weight: 400;
+}
+
+.font-data,
+code,
+pre {
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+}

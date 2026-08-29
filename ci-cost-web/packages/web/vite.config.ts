@@ -13,5 +13,9 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     globals: true,
+    // Vitest's default CSS mock stubs out .css imports (including ?raw)
+    // with an empty module. styles.test.ts reads styles.css?raw as text,
+    // so real CSS processing has to stay on for tests.
+    css: true,
   },
 });
