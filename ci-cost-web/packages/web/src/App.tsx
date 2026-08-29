@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { EstimateError, fetchEstimate, type Estimate } from "./api.js";
+import { copyForErrorCode } from "./errorCopy.js";
 import { RepoInput } from "./components/RepoInput.js";
 import { MeasuredSummary } from "./components/MeasuredSummary.js";
 import { VendorRow } from "./components/VendorRow.js";
@@ -29,9 +30,9 @@ export function App() {
         setState({ status: "no_runs" });
         return;
       }
-      const message = error instanceof Error ? error.message : "Something went wrong.";
       const code = error instanceof EstimateError ? error.code : "INTERNAL";
-      setState({ status: "error", code, message });
+      const extensions = error instanceof EstimateError ? error.extensions : {};
+      setState({ status: "error", code, message: copyForErrorCode(code, extensions) });
     }
   }
 

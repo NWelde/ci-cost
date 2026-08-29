@@ -13,7 +13,7 @@ export function VendorRow({ vendor, usageProfile }: VendorRowProps) {
 
   return (
     <div className="vendor-row">
-      <button type="button" onClick={() => setExpanded((value) => !value)}>
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
         <span className="font-display">{vendor.vendor}</span>
         <span className="font-data">{vendor.totalMonthlyCost}</span>
       </button>

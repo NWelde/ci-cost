@@ -130,19 +130,28 @@ const ESTIMATE_QUERY = /* GraphQL */ `
   }
 `;
 
+export interface EstimateErrorExtensions {
+  status?: number;
+  labels?: string[];
+  vendor?: string;
+  runnerClasses?: string[];
+}
+
 export class EstimateError extends Error {
   code: string;
+  extensions: EstimateErrorExtensions;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, extensions: EstimateErrorExtensions = {}) {
     super(message);
     this.name = "EstimateError";
     this.code = code;
+    this.extensions = extensions;
   }
 }
 
 interface GraphQlErrorPayload {
   message: string;
-  extensions?: { code?: string };
+  extensions?: { code?: string } & EstimateErrorExtensions;
 }
 
 interface GraphQlResponseBody {
@@ -169,7 +178,8 @@ export async function fetchEstimate(repo: string, windowDays: number): Promise<E
 
   if (body.errors && body.errors.length > 0) {
     const [first] = body.errors;
-    throw new EstimateError(first!.extensions?.code ?? "INTERNAL", first!.message);
+    const { code, ...extensions } = first!.extensions ?? {};
+    throw new EstimateError(code ?? "INTERNAL", first!.message, extensions);
   }
 
   if (!response.ok || !body.data?.estimate) {
