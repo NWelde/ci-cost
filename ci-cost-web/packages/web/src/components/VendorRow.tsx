@@ -15,7 +15,7 @@ export function VendorRow({ vendor, usageProfile }: VendorRowProps) {
     <div className="vendor-row">
       <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
         <span className="font-display">{vendor.vendor}</span>
-        <span className="font-data">{vendor.totalMonthlyCost}</span>
+        <span className="font-data vendor-row-total">{vendor.totalMonthlyCost}</span>
       </button>
       <ConfidenceBar
         extrapolationFactor={usageProfile.extrapolationFactor ?? 1}

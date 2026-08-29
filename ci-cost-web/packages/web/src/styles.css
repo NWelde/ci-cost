@@ -65,3 +65,10 @@ pre {
   font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
 }
+
+/* data-low-confidence is the marker set by <ConfidenceBar> — see
+   plan/07-verification.md's confidence-bar assertions: a total resting on
+   under a week of history reads as uncertain, not as a fact. */
+.vendor-row:has(.confidence-bar[data-low-confidence="true"]) .vendor-row-total {
+  color: var(--ink-muted);
+}

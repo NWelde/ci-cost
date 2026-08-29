@@ -32,6 +32,7 @@ export function RepoInput({ loading, onSubmit }: RepoInputProps) {
         onKeyDown={handleKeyDown}
       />
       <select
+        aria-label="Window, in days"
         value={String(windowDays)}
         disabled={loading}
         onChange={(event) => setWindowDays(Number(event.target.value))}

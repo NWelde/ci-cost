@@ -1,0 +1,135 @@
+{
+  "data": {
+    "estimate": {
+      "catalogVersion": "0.3.0",
+      "disclaimer": "Rates are a snapshot, not live. Verify against each vendor's current pricing page before acting on these numbers.",
+      "usageProfile": {
+        "owner": "actions",
+        "repo": "checkout",
+        "repoVisibility": "public",
+        "windowDays": 30,
+        "sampledDays": 27.29398300925926,
+        "measuredMinutes": 69.33333333333333,
+        "extrapolationFactor": 1.0991433529442274,
+        "sampledRunCount": 58,
+        "sampledJobCount": 77,
+        "maxRunsUsed": 200,
+        "maxRunsAuto": true,
+        "windowPossiblyTruncated": false,
+        "estimatedRunsPerDay": 2.236930268876947,
+        "lowConfidence": false,
+        "perClassMinutesSampled": [
+          {
+            "runnerClass": "linux-x64-default",
+            "minutes": 53.733333333333334
+          },
+          {
+            "runnerClass": "macos",
+            "minutes": 5.266666666666667
+          },
+          {
+            "runnerClass": "windows-x64",
+            "minutes": 10.333333333333334
+          }
+        ],
+        "perClassMinutesMonthly": [
+          {
+            "runnerClass": "linux-x64-default",
+            "minutes": 59.06063616486983
+          },
+          {
+            "runnerClass": "macos",
+            "minutes": 5.788821658839598
+          },
+          {
+            "runnerClass": "windows-x64",
+            "minutes": 11.35781464709035
+          }
+        ]
+      },
+      "vendors": [
+        {
+          "vendor": "github-actions",
+          "pricingModel": "per_minute_by_runner_class",
+          "planTier": "Team (pay-as-you-go, non-negotiated)",
+          "sourceUrl": "https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions",
+          "snapshotDate": "2026-08-02",
+          "baseMonthlyCost": 0,
+          "baseCostNote": "GitHub Actions itself has no fixed platform fee; usage is billed per minute. The Team plan's own per-seat charge is not included here \u2014 per-seat pricing is out of ci-cost's scope, since it depends on team size rather than measured usage.",
+          "lineItems": [
+            {
+              "runnerClass": "linux-x64-default",
+              "monthlyMinutes": 59.06063616486983,
+              "ratePerMinute": 0,
+              "monthlyCost": 0,
+              "creditsPerMinute": null,
+              "monthlyCredits": null,
+              "freeOnPublicRepo": true
+            },
+            {
+              "runnerClass": "macos",
+              "monthlyMinutes": 5.788821658839598,
+              "ratePerMinute": 0,
+              "monthlyCost": 0,
+              "creditsPerMinute": null,
+              "monthlyCredits": null,
+              "freeOnPublicRepo": true
+            },
+            {
+              "runnerClass": "windows-x64",
+              "monthlyMinutes": 11.35781464709035,
+              "ratePerMinute": 0,
+              "monthlyCost": 0,
+              "creditsPerMinute": null,
+              "monthlyCredits": null,
+              "freeOnPublicRepo": true
+            }
+          ],
+          "excludedLineItems": [],
+          "usageMonthlyCost": 0,
+          "totalMonthlyCost": 0,
+          "hasUnmodeledFees": false,
+          "excludedMonthlyMinutes": 0,
+          "isLikeForLike": true,
+          "needsVerification": false
+        },
+        {
+          "vendor": "starsling",
+          "pricingModel": "credit_based",
+          "planTier": "Usage-based (pay-as-you-go, non-negotiated)",
+          "sourceUrl": "https://starsling.dev/",
+          "snapshotDate": "2026-08-03",
+          "baseMonthlyCost": 0,
+          "baseCostNote": null,
+          "lineItems": [
+            {
+              "runnerClass": "linux-x64-default",
+              "monthlyMinutes": 59.06063616486983,
+              "ratePerMinute": 0.004,
+              "monthlyCost": 0.2362425446594793,
+              "creditsPerMinute": 1.5,
+              "monthlyCredits": 88.59,
+              "freeOnPublicRepo": null
+            }
+          ],
+          "excludedLineItems": [
+            {
+              "runnerClass": "macos",
+              "monthlyMinutes": 5.788821658839598
+            },
+            {
+              "runnerClass": "windows-x64",
+              "monthlyMinutes": 11.35781464709035
+            }
+          ],
+          "usageMonthlyCost": 0.2362425446594793,
+          "totalMonthlyCost": 0.2362425446594793,
+          "hasUnmodeledFees": false,
+          "excludedMonthlyMinutes": 17.14663630592995,
+          "isLikeForLike": false,
+          "needsVerification": false
+        }
+      ]
+    }
+  }
+}
