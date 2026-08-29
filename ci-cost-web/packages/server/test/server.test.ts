@@ -1,11 +1,34 @@
 import { createYoga } from "graphql-yoga";
 import { describe, expect, it } from "vitest";
+import type { UsageProfile } from "@ci-cost/pricing";
 import { createExecutableSchema } from "../src/schema.js";
-import { createResolvers } from "../src/resolvers.js";
+import { createResolvers, type ResolverDependencies } from "../src/resolvers.js";
 
-function testYoga() {
-  const schema = createExecutableSchema(createResolvers({ token: "fake-token" }));
+function testYoga(overrides: Partial<ResolverDependencies> = {}) {
+  const schema = createExecutableSchema(createResolvers({ token: "fake-token", ...overrides }));
   return createYoga({ schema, landingPage: false, maskedErrors: false });
+}
+
+function emptyProfile(overrides: Partial<UsageProfile> = {}): UsageProfile {
+  return {
+    owner: "acme",
+    repo: "widgets",
+    window_days: 30,
+    sampled_days: 30,
+    measured_minutes: 0,
+    extrapolation_factor: 1,
+    sampled_run_count: 0,
+    sampled_job_count: 0,
+    max_runs_used: 200,
+    max_runs_auto: true,
+    repo_visibility: "public",
+    window_possibly_truncated: false,
+    estimated_runs_per_day: null,
+    low_confidence: true,
+    per_class_minutes_sampled: {},
+    per_class_minutes_monthly: {},
+    ...overrides,
+  };
 }
 
 describe("GraphQL wiring end to end", () => {
@@ -38,7 +61,7 @@ describe("GraphQL wiring end to end", () => {
   });
 
   it("surfaces NO_RUNS when the sampler returns an empty profile", async () => {
-    const yoga = testYoga();
+    const yoga = testYoga({ sampleUsage: async () => emptyProfile() });
     const response = await yoga.fetch("http://localhost/graphql", {
       method: "POST",
       headers: { "content-type": "application/json" },
