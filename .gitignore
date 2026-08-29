@@ -33,3 +33,8 @@ comparison.json
 # Planning docs for the separate ci-cost-web (TS port) project, pulled in
 # locally from Downloads. Not part of this Python repo's own history.
 ci-cost-web/
+
+# Local UI design-handoff source assets. The implemented UI and its tests are
+# tracked; the original mockup archive/export are not repository source.
+/CI cost mockups.zip
+/design_handoff_ci_cost_results/
