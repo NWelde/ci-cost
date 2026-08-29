@@ -1,0 +1,7 @@
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: ci-cost-web-cert
+spec:
+  domains:
+    - ci-cost.example.com # replace with the real public domain before applying

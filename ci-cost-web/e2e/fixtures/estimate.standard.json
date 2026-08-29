@@ -1,0 +1,383 @@
+{
+    "data": {
+        "estimate": {
+            "catalogVersion": "0.3.0",
+            "disclaimer": "Rates are a snapshot, not live. Verify against each vendor's current pricing page before acting on these numbers.",
+            "usageProfile": {
+                "owner": "actions",
+                "repo": "checkout",
+                "repoVisibility": "public",
+                "windowDays": 30,
+                "sampledDays": 27.29398300925926,
+                "measuredMinutes": 69.33333333333333,
+                "extrapolationFactor": 1.0991433529442274,
+                "sampledRunCount": 58,
+                "sampledJobCount": 77,
+                "maxRunsUsed": 200,
+                "maxRunsAuto": true,
+                "windowPossiblyTruncated": false,
+                "estimatedRunsPerDay": 2.236930268876947,
+                "lowConfidence": false,
+                "perClassMinutesSampled": [
+                    {
+                        "runnerClass": "linux-x64-default",
+                        "minutes": 53.733333333333334
+                    },
+                    {
+                        "runnerClass": "macos",
+                        "minutes": 5.266666666666667
+                    },
+                    {
+                        "runnerClass": "windows-x64",
+                        "minutes": 10.333333333333334
+                    }
+                ],
+                "perClassMinutesMonthly": [
+                    {
+                        "runnerClass": "linux-x64-default",
+                        "minutes": 59.06063616486983
+                    },
+                    {
+                        "runnerClass": "macos",
+                        "minutes": 5.788821658839598
+                    },
+                    {
+                        "runnerClass": "windows-x64",
+                        "minutes": 11.35781464709035
+                    }
+                ]
+            },
+            "vendors": [
+                {
+                    "vendor": "github-actions",
+                    "pricingModel": "per_minute_by_runner_class",
+                    "planTier": "Team (pay-as-you-go, non-negotiated)",
+                    "sourceUrl": "https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions",
+                    "snapshotDate": "2026-08-02",
+                    "baseMonthlyCost": 0,
+                    "baseCostNote": "GitHub Actions itself has no fixed platform fee; usage is billed per minute. The Team plan's own per-seat charge is not included here \u2014 per-seat pricing is out of ci-cost's scope, since it depends on team size rather than measured usage.",
+                    "lineItems": [
+                        {
+                            "runnerClass": "linux-x64-default",
+                            "monthlyMinutes": 59.06063616486983,
+                            "ratePerMinute": 0,
+                            "monthlyCost": 0,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": true
+                        },
+                        {
+                            "runnerClass": "macos",
+                            "monthlyMinutes": 5.788821658839598,
+                            "ratePerMinute": 0,
+                            "monthlyCost": 0,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": true
+                        },
+                        {
+                            "runnerClass": "windows-x64",
+                            "monthlyMinutes": 11.35781464709035,
+                            "ratePerMinute": 0,
+                            "monthlyCost": 0,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": true
+                        }
+                    ],
+                    "excludedLineItems": [],
+                    "usageMonthlyCost": 0,
+                    "totalMonthlyCost": 0,
+                    "hasUnmodeledFees": false,
+                    "excludedMonthlyMinutes": 0,
+                    "isLikeForLike": true,
+                    "needsVerification": false
+                },
+                {
+                    "vendor": "runs-on",
+                    "pricingModel": "self_hosted_compute_estimate",
+                    "planTier": "Commercial Starter (annual license, cheapest tier; AWS compute billed by AWS at spot rates)",
+                    "sourceUrl": "https://runs-on.com/pricing/",
+                    "snapshotDate": "2026-08-04",
+                    "baseMonthlyCost": null,
+                    "baseCostNote": "RunsOn charges a flat annual license fee, from EUR 300/yr and tiered by monthly runner volume, on top of the AWS compute rates priced here. It is not modeled: the amount depends on a volume tier, and it is denominated in euros, so no single dollar figure states it honestly.",
+                    "lineItems": [
+                        {
+                            "runnerClass": "linux-x64-default",
+                            "monthlyMinutes": 59.06063616486983,
+                            "ratePerMinute": 0.001,
+                            "monthlyCost": 0.059060636164869826,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        },
+                        {
+                            "runnerClass": "windows-x64",
+                            "monthlyMinutes": 11.35781464709035,
+                            "ratePerMinute": 0.002,
+                            "monthlyCost": 0.0227156292941807,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        }
+                    ],
+                    "excludedLineItems": [
+                        {
+                            "runnerClass": "macos",
+                            "monthlyMinutes": 5.788821658839598
+                        }
+                    ],
+                    "usageMonthlyCost": 0.08177626545905053,
+                    "totalMonthlyCost": 0.08177626545905053,
+                    "hasUnmodeledFees": true,
+                    "excludedMonthlyMinutes": 5.788821658839598,
+                    "isLikeForLike": false,
+                    "needsVerification": false
+                },
+                {
+                    "vendor": "ubicloud",
+                    "pricingModel": "per_minute_by_runner_class",
+                    "planTier": "Premium Runners (pay-as-you-go, non-negotiated; Standard tier deprecated June 2026 and closed to new customers)",
+                    "sourceUrl": "https://www.ubicloud.com/docs/about/pricing#github-actions",
+                    "snapshotDate": "2026-08-04",
+                    "baseMonthlyCost": 0,
+                    "baseCostNote": null,
+                    "lineItems": [
+                        {
+                            "runnerClass": "linux-x64-default",
+                            "monthlyMinutes": 59.06063616486983,
+                            "ratePerMinute": 0.0016,
+                            "monthlyCost": 0.09449701786379172,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        }
+                    ],
+                    "excludedLineItems": [
+                        {
+                            "runnerClass": "macos",
+                            "monthlyMinutes": 5.788821658839598
+                        },
+                        {
+                            "runnerClass": "windows-x64",
+                            "monthlyMinutes": 11.35781464709035
+                        }
+                    ],
+                    "usageMonthlyCost": 0.09449701786379172,
+                    "totalMonthlyCost": 0.09449701786379172,
+                    "hasUnmodeledFees": false,
+                    "excludedMonthlyMinutes": 17.14663630592995,
+                    "isLikeForLike": false,
+                    "needsVerification": true
+                },
+                {
+                    "vendor": "starsling",
+                    "pricingModel": "per_minute_by_runner_class",
+                    "planTier": "Usage-based (pay-as-you-go, non-negotiated)",
+                    "sourceUrl": "https://starsling.dev/",
+                    "snapshotDate": "2026-08-03",
+                    "baseMonthlyCost": 0,
+                    "baseCostNote": null,
+                    "lineItems": [
+                        {
+                            "runnerClass": "linux-x64-default",
+                            "monthlyMinutes": 59.06063616486983,
+                            "ratePerMinute": 0.004,
+                            "monthlyCost": 0.2362425446594793,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        }
+                    ],
+                    "excludedLineItems": [
+                        {
+                            "runnerClass": "macos",
+                            "monthlyMinutes": 5.788821658839598
+                        },
+                        {
+                            "runnerClass": "windows-x64",
+                            "monthlyMinutes": 11.35781464709035
+                        }
+                    ],
+                    "usageMonthlyCost": 0.2362425446594793,
+                    "totalMonthlyCost": 0.2362425446594793,
+                    "hasUnmodeledFees": false,
+                    "excludedMonthlyMinutes": 17.14663630592995,
+                    "isLikeForLike": false,
+                    "needsVerification": false
+                },
+                {
+                    "vendor": "blacksmith",
+                    "pricingModel": "per_minute_by_runner_class",
+                    "planTier": "Pay-as-you-go (non-negotiated)",
+                    "sourceUrl": "https://www.blacksmith.sh/pricing",
+                    "snapshotDate": "2026-08-04",
+                    "baseMonthlyCost": 0,
+                    "baseCostNote": null,
+                    "lineItems": [
+                        {
+                            "runnerClass": "linux-x64-default",
+                            "monthlyMinutes": 59.06063616486983,
+                            "ratePerMinute": 0.004,
+                            "monthlyCost": 0.2362425446594793,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        },
+                        {
+                            "runnerClass": "macos",
+                            "monthlyMinutes": 5.788821658839598,
+                            "ratePerMinute": 0.08,
+                            "monthlyCost": 0.46310573270716787,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        },
+                        {
+                            "runnerClass": "windows-x64",
+                            "monthlyMinutes": 11.35781464709035,
+                            "ratePerMinute": 0.008,
+                            "monthlyCost": 0.0908625171767228,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        }
+                    ],
+                    "excludedLineItems": [],
+                    "usageMonthlyCost": 0.79021079454337,
+                    "totalMonthlyCost": 0.79021079454337,
+                    "hasUnmodeledFees": false,
+                    "excludedMonthlyMinutes": 0,
+                    "isLikeForLike": true,
+                    "needsVerification": true
+                },
+                {
+                    "vendor": "warpbuild",
+                    "pricingModel": "per_minute_by_runner_class",
+                    "planTier": "Cloud Runners (pay-as-you-go, non-negotiated)",
+                    "sourceUrl": "https://www.warpbuild.com/pricing",
+                    "snapshotDate": "2026-08-04",
+                    "baseMonthlyCost": 0,
+                    "baseCostNote": null,
+                    "lineItems": [
+                        {
+                            "runnerClass": "linux-x64-default",
+                            "monthlyMinutes": 59.06063616486983,
+                            "ratePerMinute": 0.004,
+                            "monthlyCost": 0.2362425446594793,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        },
+                        {
+                            "runnerClass": "macos",
+                            "monthlyMinutes": 5.788821658839598,
+                            "ratePerMinute": 0.08,
+                            "monthlyCost": 0.46310573270716787,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        },
+                        {
+                            "runnerClass": "windows-x64",
+                            "monthlyMinutes": 11.35781464709035,
+                            "ratePerMinute": 0.008,
+                            "monthlyCost": 0.0908625171767228,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        }
+                    ],
+                    "excludedLineItems": [],
+                    "usageMonthlyCost": 0.79021079454337,
+                    "totalMonthlyCost": 0.79021079454337,
+                    "hasUnmodeledFees": false,
+                    "excludedMonthlyMinutes": 0,
+                    "isLikeForLike": true,
+                    "needsVerification": false
+                },
+                {
+                    "vendor": "gitlab-ci",
+                    "pricingModel": "per_minute_by_runner_class",
+                    "planTier": "GitLab.com SaaS hosted runners, compute-minutes add-on (pay-as-you-go, non-negotiated)",
+                    "sourceUrl": "https://docs.gitlab.com/ci/pipelines/compute_minutes/",
+                    "snapshotDate": "2026-08-03",
+                    "baseMonthlyCost": 0,
+                    "baseCostNote": "The compute-minutes add-on is billed purely by usage, with no fixed fee of its own. GitLab's per-seat subscription tiers are not included here \u2014 per-seat pricing is out of ci-cost's scope.",
+                    "lineItems": [
+                        {
+                            "runnerClass": "linux-x64-default",
+                            "monthlyMinutes": 59.06063616486983,
+                            "ratePerMinute": 0.01,
+                            "monthlyCost": 0.5906063616486983,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        },
+                        {
+                            "runnerClass": "macos",
+                            "monthlyMinutes": 5.788821658839598,
+                            "ratePerMinute": 0.06,
+                            "monthlyCost": 0.3473292995303759,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        },
+                        {
+                            "runnerClass": "windows-x64",
+                            "monthlyMinutes": 11.35781464709035,
+                            "ratePerMinute": 0.01,
+                            "monthlyCost": 0.1135781464709035,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        }
+                    ],
+                    "excludedLineItems": [],
+                    "usageMonthlyCost": 1.0515138076499777,
+                    "totalMonthlyCost": 1.0515138076499777,
+                    "hasUnmodeledFees": false,
+                    "excludedMonthlyMinutes": 0,
+                    "isLikeForLike": true,
+                    "needsVerification": true
+                },
+                {
+                    "vendor": "depot",
+                    "pricingModel": "per_minute_by_runner_class",
+                    "planTier": "Developer ($20/mo base, pay-as-you-go overage, non-negotiated)",
+                    "sourceUrl": "https://depot.dev/pricing",
+                    "snapshotDate": "2026-08-04",
+                    "baseMonthlyCost": 20,
+                    "baseCostNote": "Depot's Developer plan carries a flat $20/month base charge, with per-minute compute billed as overage on top of it.",
+                    "lineItems": [
+                        {
+                            "runnerClass": "linux-x64-default",
+                            "monthlyMinutes": 59.06063616486983,
+                            "ratePerMinute": 0.004,
+                            "monthlyCost": 0.2362425446594793,
+                            "creditsPerMinute": null,
+                            "monthlyCredits": null,
+                            "freeOnPublicRepo": null
+                        }
+                    ],
+                    "excludedLineItems": [
+                        {
+                            "runnerClass": "macos",
+                            "monthlyMinutes": 5.788821658839598
+                        },
+                        {
+                            "runnerClass": "windows-x64",
+                            "monthlyMinutes": 11.35781464709035
+                        }
+                    ],
+                    "usageMonthlyCost": 0.2362425446594793,
+                    "totalMonthlyCost": 20.23624254465948,
+                    "hasUnmodeledFees": false,
+                    "excludedMonthlyMinutes": 17.14663630592995,
+                    "isLikeForLike": false,
+                    "needsVerification": true
+                }
+            ]
+        }
+    }
+}

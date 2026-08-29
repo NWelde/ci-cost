@@ -1,0 +1,352 @@
+{
+  "catalog_version": "0.3.0",
+  "disclaimer": "Rates are a snapshot, not live. Verify against each vendor's current pricing page before acting on these numbers.",
+  "vendors": {
+    "github-actions": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Team (pay-as-you-go, non-negotiated)",
+      "source_url": "https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions",
+      "snapshot_date": "2026-08-02",
+      "base_monthly_cost": 0,
+      "base_cost_note": "GitHub Actions itself has no fixed platform fee; usage is billed per minute. The Team plan's own per-seat charge is not included here \u2014 per-seat pricing is out of ci-cost's scope, since it depends on team size rather than measured usage.",
+      "standard_runners_free_for_public_repos": true,
+      "included_minutes_note": "Paid GitHub plans include a monthly allowance of Actions minutes (for example 3,000/month on Team) before per-minute billing starts. The allowance belongs to the account, not to one repository, and is shared across every repository under it \u2014 so ci-cost does not subtract it from a single repo's cost. If this repository is the only one running Actions on the account, the allowance comes off the total below; if it shares the account with others, only part of it does. Check your account's billing page for what is actually left.",
+      "rates": {
+        "linux-x64-default": 0.006,
+        "linux-arm64": 0.005,
+        "windows-x64": 0.01,
+        "windows-arm64": 0.01,
+        "macos": 0.062
+      },
+      "notes": {
+        "linux-x64-default": "GitHub bills default (non-sized) Linux x64 jobs as either actions_linux_slim ($0.002/min) or actions_linux ($0.006/min); nothing in job data indicates which. This catalog assumes the higher/standard rate so cost is never understated \u2014 treat this entry as an upper bound, not a confirmed number."
+      }
+    },
+    "gitlab-ci": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "GitLab.com SaaS hosted runners, compute-minutes add-on (pay-as-you-go, non-negotiated)",
+      "source_url": "https://docs.gitlab.com/ci/pipelines/compute_minutes/",
+      "snapshot_date": "2026-08-03",
+      "base_monthly_cost": 0,
+      "base_cost_note": "The compute-minutes add-on is billed purely by usage, with no fixed fee of its own. GitLab's per-seat subscription tiers are not included here \u2014 per-seat pricing is out of ci-cost's scope.",
+      "rates": {
+        "linux-x64-default": 0.01,
+        "linux-arm64": 0.01,
+        "windows-x64": 0.01,
+        "macos": 0.06
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "Linux x86-64 (default) / small (cost factor 1)",
+        "linux-arm64": "Linux Arm64 / small (cost factor 1)",
+        "windows-x64": "Windows / medium (cost factor 1, Beta)",
+        "macos": "macOS M1 / medium (cost factor 6, Beta)",
+        "windows-arm64": null
+      },
+      "notes": {
+        "windows-x64": "GitLab lists its Windows runner as Beta. Rate may change on GA.",
+        "macos": "GitLab lists its macOS runners as Beta. Rate may change on GA."
+      },
+      "needs_verification": [
+        {
+          "runner_class": "windows-x64",
+          "issue": "GitLab lists its Windows runner as Beta; the rate may change on GA."
+        },
+        {
+          "runner_class": "macos",
+          "issue": "GitLab lists its macOS runners as Beta; the rate may change on GA."
+        }
+      ]
+    },
+    "starsling": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Usage-based (pay-as-you-go, non-negotiated)",
+      "source_url": "https://starsling.dev/",
+      "snapshot_date": "2026-08-03",
+      "base_monthly_cost": 0,
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-x64-64-core": 0.128
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "2 vCPU / 8 GB (starsling-ubuntu-24.04)",
+        "linux-x64-4-core": "4 vCPU / 16 GB",
+        "linux-x64-8-core": "8 vCPU / 32 GB",
+        "linux-x64-16-core": "16 vCPU / 64 GB",
+        "linux-x64-32-core": "32 vCPU / 128 GB",
+        "linux-x64-64-core": "64 vCPU / 256 GB",
+        "linux-arm64": null,
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
+      }
+    },
+    "warpbuild": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Cloud Runners (pay-as-you-go, non-negotiated)",
+      "source_url": "https://www.warpbuild.com/pricing",
+      "snapshot_date": "2026-08-04",
+      "base_monthly_cost": 0,
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-arm64": 0.003,
+        "linux-arm64-4-core": 0.006,
+        "linux-arm64-8-core": 0.012,
+        "linux-arm64-16-core": 0.024,
+        "linux-arm64-32-core": 0.048,
+        "windows-x64": 0.008,
+        "windows-x64-4-core": 0.016,
+        "windows-x64-8-core": 0.032,
+        "windows-x64-16-core": 0.064,
+        "windows-x64-32-core": 0.128,
+        "macos": 0.08,
+        "macos-12-core": 0.16
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "Linux (x86-64) 2vCPU, 8GB RAM",
+        "linux-x64-4-core": "Linux (x86-64) 4vCPU, 16GB RAM",
+        "linux-x64-8-core": "Linux (x86-64) 8vCPU, 32GB RAM",
+        "linux-x64-16-core": "Linux (x86-64) 16vCPU, 64GB RAM",
+        "linux-x64-32-core": "Linux (x86-64) 32vCPU, 128GB RAM",
+        "linux-arm64": "Linux (arm64) 2vCPU, 8GB RAM",
+        "linux-arm64-4-core": "Linux (arm64) 4vCPU, 16GB RAM",
+        "linux-arm64-8-core": "Linux (arm64) 8vCPU, 32GB RAM",
+        "linux-arm64-16-core": "Linux (arm64) 16vCPU, 64GB RAM",
+        "linux-arm64-32-core": "Linux (arm64) 32vCPU, 128GB RAM",
+        "windows-x64": "Windows (x86-64) 2vCPU, 7GB RAM",
+        "windows-x64-4-core": "Windows (x86-64) 4vCPU, 16GB RAM",
+        "windows-x64-8-core": "Windows (x86-64) 8vCPU, 32GB RAM",
+        "windows-x64-16-core": "Windows (x86-64) 16vCPU, 64GB RAM",
+        "windows-x64-32-core": "Windows (x86-64) 32vCPU, 128GB RAM",
+        "macos": "MacOS (M4 Pro) 6vCPU, 22GB RAM",
+        "macos-12-core": "MacOS (M4 Pro) 12vCPU, 44GB RAM",
+        "windows-arm64": null
+      }
+    },
+    "ubicloud": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Premium Runners (pay-as-you-go, non-negotiated; Standard tier deprecated June 2026 and closed to new customers)",
+      "source_url": "https://www.ubicloud.com/docs/about/pricing#github-actions",
+      "snapshot_date": "2026-08-04",
+      "base_monthly_cost": 0,
+      "rates": {
+        "linux-x64-default": 0.0016,
+        "linux-x64-4-core": 0.0032,
+        "linux-x64-8-core": 0.0064,
+        "linux-x64-16-core": 0.0128,
+        "linux-x64-30-core": 0.024,
+        "linux-arm64": 0.001,
+        "linux-arm64-4-core": 0.002,
+        "linux-arm64-8-core": 0.004,
+        "linux-arm64-16-core": 0.008,
+        "linux-arm64-30-core": 0.015
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "Linux x64 Runners / 2 vCPU, 8GB (Premium) \u2014 tag ubicloud-standard-2",
+        "linux-x64-4-core": "Linux x64 Runners / 4 vCPU, 16GB (Premium)",
+        "linux-x64-8-core": "Linux x64 Runners / 8 vCPU, 32GB (Premium)",
+        "linux-x64-16-core": "Linux x64 Runners / 16 vCPU, 64GB (Premium)",
+        "linux-x64-30-core": "Linux x64 Runners / 30 vCPU, 120GB (Premium)",
+        "linux-arm64": "Linux arm64 Runners / 2 vCPU, 6GB",
+        "linux-arm64-4-core": "Linux arm64 Runners / 4 vCPU, 12GB",
+        "linux-arm64-8-core": "Linux arm64 Runners / 8 vCPU, 24GB",
+        "linux-arm64-16-core": "Linux arm64 Runners / 16 vCPU, 48GB",
+        "linux-arm64-30-core": "Linux arm64 Runners / 30 vCPU, 90GB",
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
+      },
+      "notes": {
+        "linux-x64-default": "Standard (non-Premium) runners were deprecated June 2026 and are only available to customers who already used them; all new users get Premium runners by default, so this catalog uses the Premium rate ($0.0016/min for 2 vCPU) rather than the now-legacy-only Standard rate ($0.0010/min).",
+        "linux-arm64": "The page does not explicitly name a default/unsized arm64 tag the way it names 'ubicloud-standard-2' for x64. The 2 vCPU / 6GB tier is used as the arm64 default by symmetry with the x64 table's smallest tier, not because the page states a default tag name for arm64."
+      },
+      "needs_verification": [
+        {
+          "runner_class": "linux-arm64",
+          "issue": "The pricing page does not name a default/unsized arm64 tag the way it names 'ubicloud-standard-2' for x64. The 2 vCPU/6GB tier was chosen as the arm64 default by symmetry with the x64 table's smallest tier, not because the page states one."
+        }
+      ]
+    },
+    "depot": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Developer ($20/mo base, pay-as-you-go overage, non-negotiated)",
+      "source_url": "https://depot.dev/pricing",
+      "snapshot_date": "2026-08-04",
+      "base_monthly_cost": 20.0,
+      "base_cost_note": "Depot's Developer plan carries a flat $20/month base charge, with per-minute compute billed as overage on top of it.",
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-x64-64-core": 0.128
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "depot-ubuntu-24.04 (2 vCPU / 8 GB, GitHub Actions Runners, 1x multiple)",
+        "linux-x64-4-core": "depot-ubuntu-24.04-4 (4 vCPU / 16 GB, 2x multiple)",
+        "linux-x64-8-core": "depot-ubuntu-24.04-8 (8 vCPU / 32 GB, 4x multiple)",
+        "linux-x64-16-core": "depot-ubuntu-24.04-16 (16 vCPU / 64 GB, 8x multiple)",
+        "linux-x64-32-core": "depot-ubuntu-24.04-32 (32 vCPU / 128 GB, 16x multiple)",
+        "linux-x64-64-core": "depot-ubuntu-24.04-64 (64 vCPU / 256 GB, 32x multiple)",
+        "linux-arm64": null,
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
+      },
+      "notes": {
+        "linux-x64-default": "Depot's GitHub Actions Runners product (drop-in hosted runners for GHA workflows) is the product replayed here, not Depot CI (own CI product, billed per vCPU-second) or Container Builds (Docker build compute, billed per minute) \u2014 those are different products from the same vendor and not what ci-cost's GitHub Actions job usage maps onto.",
+        "linux-arm64": "Page prose says GitHub Actions builds support 'Intel, Arm, and macOS runners' but the only priced compute table shown is the depot-ubuntu-24.04 (Intel/x64) size ladder. No Arm-specific runner label or per-minute rate is visible in the scraped content.",
+        "windows-x64": "The plan comparison table has a 'Windows Runners' row with no '\u00d7' marker on any plan (the site's pattern elsewhere is an explicit '\u00d7' for unavailable features, e.g. GPU enabled builds), suggesting Windows runners are offered, but the compute description text lists only 'Intel, Arm, and macOS runners' \u2014 omitting Windows \u2014 and no Windows runner label or rate appears in either table.",
+        "windows-arm64": "No mention of a Windows ARM runner anywhere on the page \u2014 not in the feature list, the plan comparison table, or either compute pricing table.",
+        "macos": "'macOS M2 Runners' is listed explicitly as a Developer-plan feature bullet and appears as a row in the plan comparison table, but the GitHub Actions Runners compute table only lists depot-ubuntu-24.04 (Linux x64) sizes \u2014 no macOS runner label or per-minute rate is shown."
+      },
+      "needs_verification": [
+        {
+          "runner_class": "linux-arm64",
+          "issue": "Mapped to null (unavailable), but the page's prose says GitHub Actions builds support 'Intel, Arm, and macOS runners'. Only the x64 size ladder is priced, so no Arm rate could be read. If Arm is in fact offered, this exclusion understates Depot's coverage."
+        },
+        {
+          "runner_class": "windows-x64",
+          "issue": "Mapped to null (unavailable), but the plan comparison table has a 'Windows Runners' row with no '\u00d7' marker, and the site marks unavailable features with an explicit '\u00d7'. No Windows rate appears anywhere, so it could not be priced. If Windows is in fact offered, this exclusion understates Depot's coverage."
+        },
+        {
+          "runner_class": "macos",
+          "issue": "Mapped to null (unavailable), but 'macOS M2 Runners' is listed as a Developer-plan feature bullet and appears in the plan comparison table. The compute table prices only Linux x64, so no macOS rate could be read. If macOS is in fact offered, this exclusion understates Depot's coverage."
+        }
+      ]
+    },
+    "blacksmith": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Pay-as-you-go (non-negotiated)",
+      "source_url": "https://www.blacksmith.sh/pricing",
+      "snapshot_date": "2026-08-04",
+      "base_monthly_cost": 0,
+      "rates": {
+        "linux-x64-default": 0.004,
+        "linux-x64-4-core": 0.008,
+        "linux-x64-8-core": 0.016,
+        "linux-x64-16-core": 0.032,
+        "linux-x64-32-core": 0.064,
+        "linux-arm64": 0.0025,
+        "windows-x64": 0.008,
+        "windows-x64-4-core": 0.016,
+        "windows-x64-8-core": 0.032,
+        "windows-x64-16-core": 0.064,
+        "windows-x64-32-core": 0.128,
+        "macos": 0.08,
+        "macos-12-core": 0.16
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "blacksmith-2vcpu-ubuntu-2404 (2 vCPU / 8 GB, entry Ubuntu x64 tier)",
+        "linux-x64-4-core": "blacksmith-4vcpu-ubuntu-2404",
+        "linux-x64-8-core": "blacksmith-8vcpu-ubuntu-2404",
+        "linux-x64-16-core": "blacksmith-16vcpu-ubuntu-2404",
+        "linux-x64-32-core": "blacksmith-32vcpu-ubuntu-2404",
+        "linux-arm64": "blacksmith-2vcpu-ubuntu-2404-arm (2 vCPU / 6 GB, entry Ubuntu ARM tier)",
+        "windows-x64": "blacksmith-2vcpu-windows-2025 (2 vCPU / 7 GB, entry Windows tier, Public Beta)",
+        "windows-x64-4-core": "blacksmith-4vcpu-windows-2025 (Public Beta)",
+        "windows-x64-8-core": "blacksmith-8vcpu-windows-2025 (Public Beta)",
+        "windows-x64-16-core": "blacksmith-16vcpu-windows-2025 (Public Beta)",
+        "windows-x64-32-core": "blacksmith-32vcpu-windows-2025 (Public Beta)",
+        "macos": "blacksmith-6vcpu-macos-latest (6 vCPU / 24 GB, Apple M4, Blacksmith's smallest macOS tier)",
+        "macos-12-core": "blacksmith-12vcpu-macos-latest (12 vCPU, Apple M4, Blacksmith's larger macOS tier)",
+        "windows-arm64": null
+      },
+      "notes": {
+        "linux-x64-4-core": "Sized Ubuntu x64 rates confirmed 2026-08-04 by manually stepping through the pricing page's vCPU slider (2/4/8/16/32) and reading off each displayed rate; all scale linearly at $0.002/vCPU/min, consistent with the 2 vCPU entry rate. The Firecrawl scrape alone could not capture these since the page renders only one tier at a time behind client-side state.",
+        "windows-x64-4-core": "Sized Windows x64 rates confirmed the same way (manual slider walkthrough, 2026-08-04); all scale linearly at $0.004/vCPU/min, consistent with the 2 vCPU entry rate. Windows tier is still Public Beta per Blacksmith's own docs \u2014 rate may change on GA.",
+        "windows-x64": "Blacksmith's own docs (docs.blacksmith.sh/blacksmith-runners/overview) label this tier 'Windows Server 2025 (Public Beta)' \u2014 the rate may change on GA.",
+        "macos": "Blacksmith has no macOS tier smaller than 6 vCPU/24 GB; GitHub's default macos-latest runner is smaller (3-core/14GB), so this is the closest available tier, not a size-for-size match.",
+        "macos-12-core": "Confirmed 2026-08-04 via manual slider walkthrough: 12 vCPU tier is $0.16/min, linearly consistent with the 6 vCPU rate at $0.0133/vCPU/min."
+      },
+      "needs_verification": [
+        {
+          "runner_class": "windows-x64",
+          "issue": "Blacksmith's own docs label this tier 'Windows Server 2025 (Public Beta)'; the rate may change on GA."
+        },
+        {
+          "runner_class": "windows-x64-4-core",
+          "issue": "Sized Windows x64 rates are still Public Beta per Blacksmith's own docs; they may change on GA."
+        },
+        {
+          "runner_class": "macos",
+          "issue": "Blacksmith has no macOS tier smaller than 6 vCPU/24GB, while GitHub's default macos-latest is 3-core/14GB. This is the closest available tier, not a size-for-size match, so the comparison is not like-for-like on machine size."
+        }
+      ]
+    },
+    "runs-on": {
+      "pricing_model": "self_hosted_compute_estimate",
+      "plan_tier": "Commercial Starter (annual license, cheapest tier; AWS compute billed by AWS at spot rates)",
+      "source_url": "https://runs-on.com/pricing/",
+      "snapshot_date": "2026-08-04",
+      "base_monthly_cost": null,
+      "base_cost_note": "RunsOn charges a flat annual license fee, from EUR 300/yr and tiered by monthly runner volume, on top of the AWS compute rates priced here. It is not modeled: the amount depends on a volume tier, and it is denominated in euros, so no single dollar figure states it honestly.",
+      "rates": {
+        "linux-x64-default": 0.001,
+        "linux-x64-4-core": 0.0017,
+        "linux-x64-8-core": 0.0027,
+        "linux-x64-16-core": 0.0043,
+        "linux-x64-32-core": 0.0092,
+        "linux-x64-48-core": 0.0088,
+        "linux-x64-64-core": 0.0133,
+        "linux-x64-96-core": 0.0223,
+        "linux-arm64": 0.0009,
+        "linux-arm64-4-core": 0.0014,
+        "linux-arm64-8-core": 0.0023,
+        "linux-arm64-16-core": 0.0043,
+        "linux-arm64-32-core": 0.0066,
+        "linux-arm64-48-core": 0.0089,
+        "linux-arm64-64-core": 0.0114,
+        "linux-arm64-96-core": 0.0176,
+        "windows-x64": 0.002,
+        "windows-x64-4-core": 0.0038,
+        "windows-x64-8-core": 0.0071,
+        "windows-x64-16-core": 0.0138,
+        "windows-x64-32-core": 0.0273,
+        "windows-x64-64-core": 0.0544,
+        "windows-x64-96-core": 0.0814
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "m7i-flex.large, 2cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-4-core": "m7i-flex.xlarge, 4cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-8-core": "c7i-flex.2xlarge, 8cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-16-core": "c7i-flex.4xlarge, 16cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-32-core": "c7i-flex.8xlarge, 32cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-48-core": "c7i-flex.12xlarge, 48cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-64-core": "c7i-flex.16xlarge, 64cpu, spot, generation=auto/best-price-perf",
+        "linux-x64-96-core": "c7i.24xlarge, 96cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64": "m8g.large, 2cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-4-core": "m8g.xlarge, 4cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-8-core": "c8g.2xlarge, 8cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-16-core": "c8g.4xlarge, 16cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-32-core": "c8g.8xlarge, 32cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-48-core": "c8g.12xlarge, 48cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-64-core": "c8g.16xlarge, 64cpu, spot, generation=auto/best-price-perf",
+        "linux-arm64-96-core": "c8g.24xlarge, 96cpu, spot, generation=auto/best-price-perf",
+        "windows-x64": "m8i.large, 2cpu, spot",
+        "windows-x64-4-core": "m8i.xlarge, 4cpu, spot",
+        "windows-x64-8-core": "m8i.2xlarge, 8cpu, spot",
+        "windows-x64-16-core": "c8i.4xlarge, 16cpu, spot",
+        "windows-x64-32-core": "c8i.8xlarge, 32cpu, spot",
+        "windows-x64-64-core": "c8i.16xlarge, 64cpu, spot",
+        "windows-x64-96-core": "c8i.24xlarge, 96cpu, spot",
+        "windows-arm64": null,
+        "macos": null
+      },
+      "notes": {
+        "linux-x64-default": "Runs-on prices are RunsOn's pass-through of the underlying AWS EC2 instance rate ('This is your AWS bill, not ours \u2014 RunsOn adds no markup'), for the 'auto \u00b7 best price/perf' generation selection at spot pricing (both the page's default view). RunsOn also separately charges a flat annual license fee (from EUR 300/yr, tiered by monthly runner volume) that is not modeled here \u2014 this entry captures only the AWS compute leg.",
+        "windows-x64": "Confirmed 2026-08-04 by the maintainer manually selecting the 'windows' arch tab on the live pricing page and screenshotting the rendered table \u2014 the earlier scrape only captured the default x64/arm64/gpu tabs and missed this one since it's behind client-side tab state, not a separate URL. The Windows table has no 'generation' selector (shows 'n/a') and no 48cpu row, unlike the x64/arm64 tables.",
+        "windows-arm64": "The pricing page's arch filter has exactly four tabs \u2014 x64 (intel/amd), arm64, windows, gpu \u2014 with no separate Windows-ARM option, and the Windows tab's own instance list (m8i/c8i family) is x64-only. No Windows ARM offering exists anywhere on the page.",
+        "macos": "RunsOn's runner architecture filter lists only x64 (intel/amd), arm64, windows, and gpu \u2014 no macOS option appears anywhere on the pricing page."
+      }
+    }
+  }
+}
