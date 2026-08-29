@@ -1,0 +1,14 @@
+{
+  "name": "ci-cost-web-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace packages/web",
+    "test": "npm run test --workspace packages/web",
+    "typecheck": "npm run typecheck --workspace packages/web",
+    "dev:web": "npm run dev --workspace packages/web"
+  }
+}
