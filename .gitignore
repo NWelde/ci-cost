@@ -29,3 +29,7 @@ comparison.json
 # conventions, not about ci-cost's own vendor pricing — same reasoning as
 # feature-list.json.
 .ci-cost/
+
+# Planning docs for the separate ci-cost-web (TS port) project, pulled in
+# locally from Downloads. Not part of this Python repo's own history.
+ci-cost-web/

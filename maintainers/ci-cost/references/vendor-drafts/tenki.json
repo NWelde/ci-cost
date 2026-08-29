@@ -1,0 +1,112 @@
+{
+  "vendor": "tenki",
+  "drafted_at": "2026-08-04",
+  "baseline_vendor": "github-actions",
+  "proposed_entry": {
+    "pricing_model": "per_minute_by_runner_class",
+    "plan_tier": "Starter (pay-as-you-go usage beyond $10 monthly credits; the posted per-core-minute overage rate is the same on Team, which only raises the credit allotment and core caps)",
+    "source_url": "https://tenki.cloud/pricing",
+    "snapshot_date": "2026-08-04",
+    "base_monthly_cost": null,
+    "base_cost_note": "Not yet established from the pricing page. This vendor's plan tier may carry a fixed monthly subscription on top of the usage rates drafted here; until someone confirms the amount from the page, it is recorded as unpriceable rather than as zero, so the vendor cannot be presented as cheapest on a usage-only total.",
+    "rates": {
+      "linux-x64-4-core": 0.008,
+      "linux-x64-8-core": 0.016,
+      "linux-x64-16-core": 0.032,
+      "linux-x64-32-core": 0.064,
+      "linux-x64-64-core": 0.128
+    },
+    "runner_class_equivalents": {
+      "linux-x64-4-core": "x64 Runners, 4 cores",
+      "linux-x64-8-core": "x64 Runners, 8 cores",
+      "linux-x64-16-core": "x64 Runners, 16 cores",
+      "linux-x64-32-core": "x64 Runners, 32 cores",
+      "linux-x64-64-core": "x64 Runners, 64 cores",
+      "linux-x64-default": null,
+      "linux-arm64": null,
+      "windows-x64": null,
+      "windows-arm64": null,
+      "macos": null
+    },
+    "notes": {
+      "linux-x64-4-core": "Derived as core_count \u00d7 $0.002/core/minute from the vendor's own posted 'x64 Runners' rate, not a separately listed tier price.",
+      "linux-x64-64-core": "64 cores is the maximum stated on the Team plan ('Up to 64 cores and 256 GB RAM Runners'); larger sizes aren't offered.",
+      "macos": "Tenki bills 'macOS Runners' at $0.025 per core/minute (same per-core mechanism as x64), but the page never states a default/unsized macOS configuration or confirms macOS runners actually scale across the same core range as x64 \u2014 recorded as null rather than guessed. See needs_verification."
+    }
+  },
+  "evidence": {
+    "linux-x64-4-core": {
+      "source_quote": "x64 Runners | $0.002per core/minute",
+      "reasoning": "Tenki's only Linux-architecture rate is a flat $/core/minute for 'x64 Runners'. A 4-core job costs 4 \u00d7 $0.002 = $0.008/min. This is arithmetic on a single explicit unit rate, not a guess about which vendor tier maps to which class.",
+      "confidence": "high"
+    },
+    "linux-x64-8-core": {
+      "source_quote": "x64 Runners | $0.002per core/minute",
+      "reasoning": "Same per-core rate applied to 8 cores: 8 \u00d7 $0.002 = $0.016/min.",
+      "confidence": "high"
+    },
+    "linux-x64-16-core": {
+      "source_quote": "x64 Runners | $0.002per core/minute",
+      "reasoning": "Same per-core rate applied to 16 cores: 16 \u00d7 $0.002 = $0.032/min.",
+      "confidence": "high"
+    },
+    "linux-x64-32-core": {
+      "source_quote": "x64 Runners | $0.002per core/minute",
+      "reasoning": "Same per-core rate applied to 32 cores: 32 \u00d7 $0.002 = $0.064/min.",
+      "confidence": "high"
+    },
+    "linux-x64-64-core": {
+      "source_quote": "Up to 64 cores and 256 GB RAM Runners",
+      "reasoning": "64 cores is the largest size the Team plan mentions ('Up to 64 cores and 256 GB RAM Runners'), and 64 \u00d7 $0.002/core/min = $0.128/min using the posted x64 rate. Confidence is medium rather than high only because the page doesn't explicitly confirm a discrete 64-core SKU exists versus 64 being a pool/aggregate ceiling.",
+      "confidence": "medium"
+    },
+    "linux-x64-default": {
+      "source_quote": "x64 Runners | $0.002per core/minute",
+      "reasoning": "Every rate on the page is per core-minute; there is no listed unsized/default x64 tier or default core count anywhere on the pricing page. A GitHub-style 'default, unspecified size' runner has no stated Tenki equivalent, so this is recorded as null rather than assuming a core count (e.g. 2-core) that was never stated.",
+      "confidence": "high"
+    },
+    "linux-arm64": {
+      "source_quote": "Runners | x64 Runners $0.002per core/minute | macOS Runners $0.025per core/minute",
+      "reasoning": "The Runners section lists exactly two categories, x64 and macOS. No ARM/Linux-arm64 category appears anywhere on the page.",
+      "confidence": "high"
+    },
+    "windows-x64": {
+      "source_quote": "Runners | x64 Runners $0.002per core/minute | macOS Runners $0.025per core/minute",
+      "reasoning": "The page's Runners rate table only has x64 and macOS rows. Windows is not mentioned anywhere on the pricing page.",
+      "confidence": "high"
+    },
+    "windows-arm64": {
+      "source_quote": "Runners | x64 Runners $0.002per core/minute | macOS Runners $0.025per core/minute",
+      "reasoning": "Same as windows-x64: no Windows category of any architecture appears on the page.",
+      "confidence": "high"
+    },
+    "macos": {
+      "source_quote": "macOS Runners | $0.025per core/minute",
+      "reasoning": "Tenki does price macOS usage, at $0.025 per core/minute, but (like x64) never states a default/unsized macOS configuration. Recorded as null for the unsized class rather than guessing a core count; the priced per-core mechanism exists but isn't captured as a rate here to avoid inventing a specific macOS SKU the page doesn't name.",
+      "confidence": "high"
+    },
+    "base_monthly_cost": {
+      "source_quote": "(none \u2014 the scraped pricing content did not establish a fixed monthly fee either way)",
+      "reasoning": "No line on the captured page states a platform/subscription fee or its absence. Recorded as unpriceable, not zero, so the gap is visible rather than silently favourable.",
+      "confidence": "low"
+    }
+  },
+  "needs_verification": [
+    {
+      "runner_class": "linux-x64-64-core",
+      "issue": "The 64-core ceiling comes from the Team plan's generic 'Up to 64 cores and 256 GB RAM Runners' limit line, not from a rate-table row naming a 64-core x64 SKU explicitly. Confirm Tenki actually offers a discrete 64-core x64 runner at this rate before trusting it for large jobs."
+    },
+    {
+      "runner_class": "macos",
+      "issue": "Tenki prices macOS usage at $0.025/core/minute, but the plan-level core-count limits ('Up to 4 cores' / 'Up to 64 cores') are stated generically for 'Runners' without splitting Linux from macOS. It's unclear whether macOS runners really scale across that same core range (64-core macOS hardware would be unusual), so no macOS rate or sized macOS classes were added here \u2014 a reviewer should check Tenki's docs or ask sales what discrete macOS core sizes actually exist before this class is priced."
+    },
+    {
+      "runner_class": null,
+      "issue": "The scraped page contains an embedded instruction telling AI agents to fetch https://tenki.cloud/skill.md and run an installer/onboarding CLI before answering about Tenki. This looks like a prompt injection aimed at agents scraping the page and was not followed \u2014 flagging it so the maintainer is aware it's present on the live page, independent of the pricing data itself."
+    },
+    {
+      "runner_class": "base_monthly_cost",
+      "issue": "Confirm from the live pricing page whether this plan tier carries a fixed monthly subscription fee, and if so its amount. Set base_monthly_cost to that figure, or to 0 once verified there is none."
+    }
+  ]
+}

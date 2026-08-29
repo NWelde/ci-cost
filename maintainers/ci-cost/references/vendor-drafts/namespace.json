@@ -1,0 +1,182 @@
+{
+  "vendor": "namespace",
+  "drafted_at": "2026-08-04",
+  "baseline_vendor": "github-actions",
+  "proposed_entry": {
+    "pricing_model": "per_minute_by_runner_class",
+    "plan_tier": "Developer (pay as you go, non-negotiated)",
+    "source_url": "https://namespace.so/pricing",
+    "snapshot_date": "2026-08-04",
+    "base_monthly_cost": null,
+    "base_cost_note": "Not yet established from the pricing page. This vendor's plan tier may carry a fixed monthly subscription on top of the usage rates drafted here; until someone confirms the amount from the page, it is recorded as unpriceable rather than as zero, so the vendor cannot be presented as cheapest on a usage-only total.",
+    "rates": {
+      "linux-x64-default": 0.003,
+      "linux-x64-2-core": 0.006,
+      "linux-x64-4-core": 0.012,
+      "linux-x64-8-core": 0.024,
+      "linux-x64-16-core": 0.048,
+      "linux-x64-32-core": 0.192,
+      "windows-x64": 0.075,
+      "windows-x64-6-core": 0.09,
+      "windows-x64-8-core": 0.135,
+      "windows-x64-12-core": 0.18,
+      "macos": 0.027,
+      "macos-12-core": 0.054
+    },
+    "runner_class_equivalents": {
+      "linux-x64-default": "Managed GitHub Runners, Linux, 1 vCPU / 2 GB shape",
+      "linux-x64-2-core": "Managed GitHub Runners, Linux, 2 vCPU / 4 GB shape",
+      "linux-x64-4-core": "Managed GitHub Runners, Linux, 4 vCPU / 8 GB shape",
+      "linux-x64-8-core": "Managed GitHub Runners, Linux, 8 vCPU / 16 GB shape",
+      "linux-x64-16-core": "Managed GitHub Runners, Linux, 16 vCPU / 32 GB shape",
+      "linux-x64-32-core": "Managed GitHub Runners, Linux, 32 vCPU / 128 GB shape",
+      "windows-x64": "Managed GitHub Runners, Windows, 4 vCPU / 7 GB shape",
+      "windows-x64-6-core": "Managed GitHub Runners, Windows, 6 vCPU / 14 GB shape",
+      "windows-x64-8-core": "Managed GitHub Runners, Windows, 8 vCPU / 14 GB shape",
+      "windows-x64-12-core": "Managed GitHub Runners, Windows, 12 vCPU / 28 GB shape",
+      "macos": "Managed GitHub Runners, macOS, 6 vCPU / 14 GB shape",
+      "macos-12-core": "Managed GitHub Runners, macOS, 12 vCPU / 28 GB shape",
+      "linux-arm64": null,
+      "windows-arm64": null
+    }
+  },
+  "evidence": {
+    "linux-x64-default": {
+      "source_quote": "Linux | 1 vCPU | 2 GB | 1 vCPU2 GB | 2 | $0.002 / min | $0.003 / min",
+      "reasoning": "This is the smallest row in the Linux-labeled shape table under 'What is the unit minutes usage and price for each shape?', which is presented in the same FAQ block as 'Managed GitHub runners' and 'GitHub jobs' (Insights page for GitHub workloads is referenced right after this table). Namespace doesn't offer an unsized 'default' Linux runner the way GitHub does, so the smallest standard-ratio (1 vCPU : 2 GB) shape is treated as the counterpart to ci-cost's unsized linux-x64-default, matching the pattern already used for starsling in the catalog. The Overage column ($0.003/min) is used rather than Prepaid ($0.002/min): the Developer plan is pay-as-you-go with no monthly unit-minute allotment, and the page states Prepaid is 'the effective cost of minutes in your plan' while Overage is 'the cost of any usage that exceeds your plan' -- with a $0 monthly plan and nothing prepaid, Developer-tier usage is inferred to bill at the Overage rate for every minute. This inference is not stated explicitly on the page.",
+      "confidence": "medium"
+    },
+    "linux-x64-2-core": {
+      "source_quote": "Linux | 2 vCPU | 4 GB | 2 vCPU4 GB | 4 | $0.004 / min | $0.006 / min",
+      "reasoning": "Direct vCPU-count match (2 vCPU row, standard 1:2 GB ratio) to ci-cost's linux-x64-2-core sized class. Same Overage-vs-Prepaid reasoning as linux-x64-default applies.",
+      "confidence": "medium"
+    },
+    "linux-x64-4-core": {
+      "source_quote": "Linux | 4 vCPU | 8 GB | 4 vCPU8 GB | 8 | $0.008 / min | $0.012 / min",
+      "reasoning": "Direct vCPU-count match (4 vCPU row, standard 1:2 GB ratio) to linux-x64-4-core. Same Overage-vs-Prepaid reasoning as linux-x64-default applies.",
+      "confidence": "medium"
+    },
+    "linux-x64-8-core": {
+      "source_quote": "Linux | 8 vCPU | 16 GB | 8 vCPU16 GB | 16 | $0.016 / min | $0.024 / min",
+      "reasoning": "Direct vCPU-count match (8 vCPU row, standard 1:2 GB ratio) to linux-x64-8-core. Same Overage-vs-Prepaid reasoning as linux-x64-default applies.",
+      "confidence": "medium"
+    },
+    "linux-x64-16-core": {
+      "source_quote": "Linux | 16 vCPU | 32 GB | 16 vCPU32 GB | 32 | $0.032 / min | $0.048 / min",
+      "reasoning": "Direct vCPU-count match (16 vCPU row, standard 1:2 GB ratio) to linux-x64-16-core. Same Overage-vs-Prepaid reasoning as linux-x64-default applies.",
+      "confidence": "medium"
+    },
+    "linux-x64-32-core": {
+      "source_quote": "Linux | 32 vCPU | 128 GB | 32 vCPU128 GB | 128 | $0.128 / min | $0.192 / min",
+      "reasoning": "The Linux table's 32 vCPU rows only come in 128/256/512 GB variants -- there is no 32 vCPU / 64 GB (standard 1:2 ratio) row, unlike every smaller vCPU count. The cheapest available 32 vCPU shape (128 GB) is used since it is the closest thing to a standard shape at that core count and is the pay-as-you-go floor for 32 vCPU. Same Overage-vs-Prepaid reasoning as linux-x64-default applies, compounded with the RAM-ratio mismatch.",
+      "confidence": "low"
+    },
+    "windows-x64": {
+      "source_quote": "Windows | 4 vCPU | 7 GB | 4 vCPU7 GB | 50 | $0.05 / min | $0.075 / min",
+      "reasoning": "This is the smallest (and only entry-level) row in the Windows-labeled shape table, treated as the counterpart to ci-cost's unsized windows-x64 the same way as linux-x64-default. Same Overage-vs-Prepaid reasoning applies. Windows runners are also noted elsewhere on the page as being in early access ('Windows runners are still in early access while we work on parity for pre-installed software'), which adds uncertainty beyond just the size/tier assumption.",
+      "confidence": "low"
+    },
+    "windows-x64-6-core": {
+      "source_quote": "Windows | 6 vCPU | 14 GB | 6 vCPU14 GB | 60 | $0.06 / min | $0.09 / min",
+      "reasoning": "Direct vCPU-count match to windows-x64-6-core. Same Overage-vs-Prepaid reasoning as linux-x64-default, and same early-access caveat as windows-x64.",
+      "confidence": "low"
+    },
+    "windows-x64-8-core": {
+      "source_quote": "Windows | 8 vCPU | 14 GB | 8 vCPU14 GB | 90 | $0.09 / min | $0.135 / min",
+      "reasoning": "Direct vCPU-count match to windows-x64-8-core. Same Overage-vs-Prepaid reasoning as linux-x64-default, and same early-access caveat as windows-x64.",
+      "confidence": "low"
+    },
+    "windows-x64-12-core": {
+      "source_quote": "Windows | 12 vCPU | 28 GB | 12 vCPU28 GB | 120 | $0.12 / min | $0.18 / min",
+      "reasoning": "Direct vCPU-count match to windows-x64-12-core; the cheaper of the two 12 vCPU rows (28 GB, vs. a second 56 GB high-memory row) is used since 28 GB is the standard-ratio shape. Same Overage-vs-Prepaid reasoning as linux-x64-default, and same early-access caveat as windows-x64.",
+      "confidence": "low"
+    },
+    "macos": {
+      "source_quote": "macOS | 6 vCPU | 14 GB | 6 vCPU14 GB | 42 | $0.018 / min | $0.027 / min",
+      "reasoning": "This is the smallest row in the macOS-labeled shape table, treated as the counterpart to ci-cost's unsized macos class the same way as linux-x64-default. Same Overage-vs-Prepaid reasoning applies.",
+      "confidence": "medium"
+    },
+    "macos-12-core": {
+      "source_quote": "macOS | 12 vCPU | 28 GB | 12 vCPU28 GB | 84 | $0.036 / min | $0.054 / min",
+      "reasoning": "Direct vCPU-count match to macos-12-core; the cheaper of the two 12 vCPU rows (28 GB, vs. a second 56 GB high-memory row) is used since 28 GB is the standard-ratio shape. Same Overage-vs-Prepaid reasoning as linux-x64-default applies.",
+      "confidence": "medium"
+    },
+    "linux-arm64": {
+      "source_quote": "Linux on Apple Silicon\n\nShapes may differ during early access.",
+      "reasoning": "The page has a dedicated 'Linux on Apple Silicon' subsection under the shape/price table but it carries no shapes or prices at all, only the note that shapes 'may differ during early access.' A separate FAQ entry confirms this is a real but unpriced offering: 'You can now run your Linux arm64 workflows on Apple Silicon! This feature is still in early access...The list of available instance shapes is not final yet.' No arm64 rate exists on the page to record, so this is marked unavailable rather than guessed from the Linux x64 table or the 'Linux on Apple Silicon' 7x multiplier mentioned in the FAQ (which was for the generic 'Compute' product, not confirmed to apply to a specific unit-minute rate for GitHub-runner-shaped Linux arm64 jobs).",
+      "confidence": "high"
+    },
+    "windows-arm64": {
+      "source_quote": "Linux and Windows amd64 workflows are running on high-performance AMD EPYC CPUs. Linux arm64 workloads are running on AmpereOne or on Apple Silicon.",
+      "reasoning": "The hardware FAQ explicitly scopes Windows to amd64 only, and the only ARM-related runner offering mentioned anywhere on the page is Linux on Apple Silicon (early access, unpriced). No Windows arm64 shape, rate, or mention appears anywhere in the scraped page content, so this is recorded as unavailable.",
+      "confidence": "high"
+    },
+    "base_monthly_cost": {
+      "source_quote": "(none \u2014 the scraped pricing content did not establish a fixed monthly fee either way)",
+      "reasoning": "No line on the captured page states a platform/subscription fee or its absence. Recorded as unpriceable, not zero, so the gap is visible rather than silently favourable.",
+      "confidence": "low"
+    }
+  },
+  "needs_verification": [
+    {
+      "runner_class": null,
+      "issue": "The page publishes two different shape/price tables that look structurally identical except the OS-labeled tables (Linux/Windows/macOS, used throughout this draft) charge roughly 2x the unlabeled generic 'Compute' table for the same vCPU/RAM shape (e.g. Linux 1vCPU/2GB is $0.003/min overage vs. the generic table's $0.0015/min overage for the same shape). The page's own FAQ states a Linux platform multiplier of 1x, which doesn't obviously explain a 2x gap between the two tables. This draft assumes the OS-labeled tables are the correct ones for 'Managed GitHub Runners' (the CI product ci-cost cares about) and the unlabeled table is a separate generic 'Compute'/devbox product, but the page never states this distinction outright. Worth confirming directly with Namespace or a support contact which table actually prices GitHub Actions runner minutes."
+    },
+    {
+      "runner_class": null,
+      "issue": "Every rate in this draft uses the 'Overage' column rather than 'Prepaid', on the inference that the $0/month Developer (pay-as-you-go) plan never prepays a unit-minute allotment and therefore pays the overage/on-demand rate for all usage. The page does not say this explicitly anywhere -- it only labels the columns 'the effective cost of minutes in your plan' (Prepaid) vs 'the cost of any usage that exceeds your plan' (Overage) without stating what a $0 Developer plan with no included minutes actually gets billed at. If Namespace instead bills Developer-tier usage at the Prepaid rate, every rate in this draft should be roughly halved."
+    },
+    {
+      "runner_class": "linux-x64-default",
+      "issue": "Namespace has no unsized 'default' Linux shape; the smallest standard-ratio shape (1 vCPU / 2 GB) is used as the stand-in, following the same assumption used for other sized-only vendors (e.g. starsling, warpbuild) already in the catalog."
+    },
+    {
+      "runner_class": "linux-x64-2-core",
+      "issue": "Same Overage-vs-Prepaid rate-column uncertainty described in the vendor-wide note applies to this class."
+    },
+    {
+      "runner_class": "linux-x64-4-core",
+      "issue": "Same Overage-vs-Prepaid rate-column uncertainty described in the vendor-wide note applies to this class."
+    },
+    {
+      "runner_class": "linux-x64-8-core",
+      "issue": "Same Overage-vs-Prepaid rate-column uncertainty described in the vendor-wide note applies to this class."
+    },
+    {
+      "runner_class": "linux-x64-16-core",
+      "issue": "Same Overage-vs-Prepaid rate-column uncertainty described in the vendor-wide note applies to this class."
+    },
+    {
+      "runner_class": "linux-x64-32-core",
+      "issue": "No 32 vCPU / 64 GB (standard-ratio) Linux shape exists in the table -- only 128/256/512 GB high-memory variants. The cheapest of those (128 GB) is used, so this rate reflects a higher-memory shape than the ci-cost class name implies, on top of the same Overage-vs-Prepaid uncertainty as the other classes."
+    },
+    {
+      "runner_class": "windows-x64",
+      "issue": "Windows runners are explicitly called out on the page as still being in early access ('Windows runners are still in early access while we work on parity for pre-installed software'), and there is no unsized 'default' Windows shape -- the smallest available (4 vCPU / 7 GB) is used as the stand-in. Same Overage-vs-Prepaid uncertainty also applies."
+    },
+    {
+      "runner_class": "windows-x64-6-core",
+      "issue": "Same early-access and Overage-vs-Prepaid uncertainty as windows-x64 applies to this class."
+    },
+    {
+      "runner_class": "windows-x64-8-core",
+      "issue": "Same early-access and Overage-vs-Prepaid uncertainty as windows-x64 applies to this class."
+    },
+    {
+      "runner_class": "windows-x64-12-core",
+      "issue": "Same early-access and Overage-vs-Prepaid uncertainty as windows-x64 applies to this class. Two 12 vCPU rows exist (28 GB and 56 GB); the cheaper 28 GB row was chosen as the standard-ratio shape."
+    },
+    {
+      "runner_class": "macos",
+      "issue": "Namespace has no unsized 'default' macOS shape; the smallest available (6 vCPU / 14 GB) is used as the stand-in, plus the same Overage-vs-Prepaid uncertainty described in the vendor-wide note."
+    },
+    {
+      "runner_class": "macos-12-core",
+      "issue": "Same Overage-vs-Prepaid uncertainty as the vendor-wide note. Two 12 vCPU rows exist (28 GB and 56 GB); the cheaper 28 GB row was chosen as the standard-ratio shape."
+    },
+    {
+      "runner_class": "base_monthly_cost",
+      "issue": "Confirm from the live pricing page whether this plan tier carries a fixed monthly subscription fee, and if so its amount. Set base_monthly_cost to that figure, or to 0 once verified there is none."
+    }
+  ]
+}
