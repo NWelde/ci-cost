@@ -1,0 +1,20 @@
+{
+  "name": "ci-cost-web",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "workspaces": [
+    "packages/pricing",
+    "packages/server"
+  ],
+  "scripts": {
+    "build": "npm run build -w @ci-cost/pricing && npm run build -w @ci-cost/server",
+    "test": "npm run test -w @ci-cost/pricing && npm run test -w @ci-cost/server",
+    "typecheck": "npm run typecheck -w @ci-cost/pricing && npm run typecheck -w @ci-cost/server",
+    "dev:server": "npm run dev -w @ci-cost/server"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4"
+  }
+}
