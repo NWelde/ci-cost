@@ -6,9 +6,11 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w @ci-cost/pricing",
-    "test": "npm test -w @ci-cost/pricing",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "build": "npm run build -w @ci-cost/pricing && npm run build -w @ci-cost/server --if-present && npm run build -w @ci-cost-web/web --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:server": "npm run dev -w @ci-cost/server",
+    "dev:web": "npm run dev -w @ci-cost-web/web"
   },
   "devDependencies": {
     "typescript": "^5.5.4"
