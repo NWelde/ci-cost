@@ -15,6 +15,17 @@ An independent, vendor-agnostic **cost approximator** for CI. It answers the two
 questions a billing page cannot: what would this same workload cost on a
 different vendor, and what is a CI speed improvement worth in dollars.
 
+## Dashboard preview
+
+![ci-cost dashboard showing measured CI usage, monthly vendor comparisons, and an expanded runner breakdown](docs/images/sample-dashboard.png)
+
+*Sample dashboard using the deterministic `actions/checkout` demo fixture; these
+figures illustrate the UI, not a live audit.*
+
+The React and TypeScript frontend shows measured usage, extrapolation confidence,
+and vendor pricing caveats, with expandable costs by runner class.
+[Explore the frontend source](ci-cost-web/packages/web/src).
+
 ## ci-cost: cross-vendor CI cost comparison
 
 `ci-cost` samples a repository's real GitHub Actions run history over the `gh`
