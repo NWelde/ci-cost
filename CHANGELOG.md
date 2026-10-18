@@ -13,6 +13,10 @@ unversioned and updates by reinstall from `master`.
 
 ### Added
 
+- **2026-10-18** — Added a dashboard screenshot near the top of the README,
+  captured from the React app using the deterministic sample fixture. The
+  preview links to the frontend source and identifies the figures as demo data.
+
 - **2026-08-06** — **Every monthly figure now states what it was extrapolated
   from.** A monthly number is the measured minutes times `30 / sampled_days`
   times a catalog rate. On `facebook/react` the sample was 1.31 days, so the
