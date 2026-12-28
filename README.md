@@ -277,6 +277,7 @@ Catalog `0.3.0`, snapshotted 2026-08-02 → 2026-08-04.
 | Depot | per-minute by runner class | replay target |
 | Ubicloud | per-minute by runner class | replay target |
 | Starsling | per-minute by runner class | replay target |
+| Zipline | per-minute by runner class | replay target |
 | RunsOn | self-hosted compute estimate | replay target |
 
 Missing one? [Contributing a vendor rate](#contributing-a-vendor-rate) is a

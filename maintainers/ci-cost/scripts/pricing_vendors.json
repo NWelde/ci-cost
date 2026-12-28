@@ -38,5 +38,9 @@
   {
     "name": "tenki",
     "url": "https://tenki.cloud/pricing"
+  },
+  {
+    "name": "zipline",
+    "url": "https://zipline.fast/pricing"
   }
 ]
