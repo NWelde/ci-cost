@@ -347,6 +347,41 @@
         "windows-arm64": "The pricing page's arch filter has exactly four tabs \u2014 x64 (intel/amd), arm64, windows, gpu \u2014 with no separate Windows-ARM option, and the Windows tab's own instance list (m8i/c8i family) is x64-only. No Windows ARM offering exists anywhere on the page.",
         "macos": "RunsOn's runner architecture filter lists only x64 (intel/amd), arm64, windows, and gpu \u2014 no macOS option appears anywhere on the pricing page."
       }
+    },
+    "zipline": {
+      "pricing_model": "per_minute_by_runner_class",
+      "plan_tier": "Pay-as-you-go (single price, non-negotiated)",
+      "source_url": "https://zipline.fast/pricing",
+      "snapshot_date": "2026-12-27",
+      "base_monthly_cost": 0,
+      "base_cost_note": "No plan or platform fee. Storage is billed apart from runner time: Actions cache above 500 GiB per organization at $0.030 per GiB a month, Docker layer cache and sticky disks at $0.250 per GiB a month when they are turned on.",
+      "included_minutes_note": "The first 12,000 vCPU-minutes of every month are free on any size (6,000 minutes at 2 vCPU). The allowance belongs to the account, not to one repository, so it is not subtracted from the total below.",
+      "rates": {
+        "linux-x64-default": 0.002,
+        "linux-x64-4-core": 0.004,
+        "linux-x64-8-core": 0.008,
+        "linux-x64-16-core": 0.016,
+        "linux-x64-24-core": 0.024,
+        "linux-x64-28-core": 0.028,
+        "linux-x64-32-core": 0.032,
+        "linux-x64-48-core": 0.048,
+        "linux-x64-64-core": 0.064
+      },
+      "runner_class_equivalents": {
+        "linux-x64-default": "zipline-2vcpu (2 vCPU / 8 GB) \u2014 the plain label `zipline` is this size",
+        "linux-x64-4-core": "zipline-4vcpu (4 vCPU / 16 GB)",
+        "linux-x64-8-core": "zipline-8vcpu (8 vCPU / 32 GB)",
+        "linux-x64-16-core": "zipline-16vcpu (16 vCPU / 64 GB)",
+        "linux-x64-24-core": "zipline-24vcpu (24 vCPU / 96 GB)",
+        "linux-x64-28-core": "zipline-28vcpu (28 vCPU / 112 GB)",
+        "linux-x64-32-core": "zipline-32vcpu (32 vCPU / 128 GB)",
+        "linux-x64-48-core": "zipline-48vcpu (48 vCPU / 192 GB)",
+        "linux-x64-64-core": "zipline-64vcpu (64 vCPU / 256 GB)",
+        "linux-arm64": null,
+        "windows-x64": null,
+        "windows-arm64": null,
+        "macos": null
+      }
     }
   }
 }
